@@ -14,7 +14,7 @@ import type { EventEnvelope, GameState, Seat } from './types';
  * a frozen state, the hand-off rows of 4.8, the fold without the event (criterion 5) and a
  * brute-force oracle written from the contract's words.
  *
- * The Python twin is `apps/api/app/games/tests/test_s617_group_drain.py`: same cases, same numbers.
+ * The Python twin is `apps/api/app/games/tests/test_group_drain.py`: same cases, same numbers.
  */
 
 const contract = readFileSync(new URL('../CONTRACT.md', import.meta.url), 'utf8');

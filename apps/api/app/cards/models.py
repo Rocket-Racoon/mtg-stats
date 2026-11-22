@@ -13,6 +13,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Computed,
     Date,
     ForeignKey,
@@ -26,7 +27,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.db import Base, UtcDateTime, _utcnow
+from app.core.db import Base, IdMixin, UtcDateTime, _utcnow
 
 # Used by ``create_search_support`` (the test schema fixture). The migration keeps its own frozen
 # copy of this SQL on purpose; ``tests/test_cards_schema_parity.py`` fails if the two diverge.
@@ -144,3 +145,46 @@ class Printing(Base):
     digital: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     oversized: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow, onupdate=_utcnow)
+
+
+BULK_FILE_KINDS: tuple[str, ...] = ("oracle_cards", "default_cards")
+"""The Scryfall bulk files the sync reads (their ``type`` in ``GET /bulk-data``)."""
+
+SYNC_RUN_STATUSES: tuple[str, ...] = ("running", "success", "unchanged", "failed")
+"""``running``: downloaded, being loaded. ``success``: loaded; its ``bulk_updated_at`` is what the
+change check compares. ``unchanged``: skipped because Scryfall published nothing new. ``failed``:
+any error, recorded in ``error``."""
+
+_KIND_LIST = ", ".join(f"'{k}'" for k in BULK_FILE_KINDS)
+_STATUS_LIST = ", ".join(f"'{s}'" for s in SYNC_RUN_STATUSES)
+
+
+class CardSyncRun(IdMixin, Base):
+    """One bulk sync attempt for one file kind (S-3.1.3).
+
+    ``bulk_updated_at`` is Scryfall's ``updated_at`` for the file (NULL when the index itself
+    could not be read). ``finished_at`` is NULL while ``running``. ``counts`` is the run summary.
+    """
+
+    __tablename__ = "card_sync_runs"
+    __table_args__ = (
+        CheckConstraint(f"file_kind IN ({_KIND_LIST})", name="file_kind_valid"),
+        CheckConstraint(f"status IN ({_STATUS_LIST})", name="status_valid"),
+        Index(
+            "ix_card_sync_runs_file_kind_status_bulk_updated_at",
+            "file_kind",
+            "status",
+            "bulk_updated_at",
+        ),
+        Index("ix_card_sync_runs_started_at", "started_at"),
+    )
+
+    file_kind: Mapped[str] = mapped_column(String(32))
+    bulk_updated_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
+    started_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
+    status: Mapped[str] = mapped_column(String(16))
+    counts: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb")
+    )
+    error: Mapped[str] = mapped_column(Text, default="", server_default="")

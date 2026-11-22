@@ -1,5 +1,12 @@
 """Public interface of the ``cards`` domain; other code imports only from here."""
 
+from app.cards.services.bulk_download import (
+    BulkDownload,
+    BulkDownloadError,
+    BulkFileInfo,
+    fetch_bulk_index,
+    open_bulk_file,
+)
 from app.cards.services.queries import (
     CardInfo,
     PrintingInfo,
@@ -10,10 +17,15 @@ from app.cards.services.queries import (
 )
 
 __all__ = [
+    "BulkDownload",
+    "BulkDownloadError",
+    "BulkFileInfo",
     "CardInfo",
     "PrintingInfo",
+    "fetch_bulk_index",
     "find_cards_by_names",
     "get_card",
     "get_printing",
     "list_printings",
+    "open_bulk_file",
 ]

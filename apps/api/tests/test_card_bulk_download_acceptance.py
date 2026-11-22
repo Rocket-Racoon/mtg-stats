@@ -21,7 +21,7 @@ import httpx
 import pytest
 from alembic import command
 from alembic.script import ScriptDirectory
-from sqlalchemy import Connection, create_engine, select, text
+from sqlalchemy import Connection, create_engine, func, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -50,7 +50,10 @@ Factory = async_sessionmaker[AppSession]
 
 
 def bulk_entry(kind: str, updated: str, size: int = len(BODY)) -> dict[str, Any]:
-    """One entry in the shape Scryfall's ``GET /bulk-data`` really returns."""
+    """One entry in the shape acceptance criterion 1 describes (``download_uri``, ``size``).
+
+    The live API now uses ``jsonl_download_uri`` and ``compressed_size``; until the product owner
+    decides, this and ``index_document`` are the only place the shape is written down."""
     return {
         "object": "bulk_data",
         "id": f"00000000-0000-4000-8000-{abs(hash(kind)) % 10**12:012d}",
@@ -179,6 +182,13 @@ async def seed_catalogue(session: AppSession) -> None:
         await create(session, PrintingFactory, oracle_id=card.oracle_id)
 
 
+async def confirm(factory: Factory, download: BulkDownload) -> None:
+    """What a loader does: mark the run successful in its own session and commit."""
+    async with factory() as session:
+        await download.mark_success(session)
+        await session.commit()
+
+
 def leftovers(directory: Path) -> list[Path]:
     return list(directory.iterdir())
 
@@ -202,6 +212,7 @@ async def run_once(
             assert download is not None
             if inside is not None:
                 inside(download)
+            await confirm(factory, download)
     except Exception as exc:
         return exc
     return None
@@ -358,6 +369,7 @@ async def test_force_downloads_a_file_that_would_be_unchanged(
     ):
         assert download is not None
         assert download.path.read_bytes() == BODY
+        await confirm(sync_factory, download)
     assert len(scryfall.downloads) == 1
     assert [r.status for r in await runs(app_schema)] == ["success", "success"]
 
@@ -373,6 +385,7 @@ async def test_a_run_that_did_not_succeed_does_not_make_the_file_unchanged(
         open_bulk_file(client, info(), session_factory=sync_factory, temp_dir=tmp_path) as download,
     ):
         assert download is not None
+        await confirm(sync_factory, download)
     assert len(scryfall.downloads) == 1
 
 
@@ -387,6 +400,7 @@ async def test_newer_updated_at_than_the_last_success_downloads(
         open_bulk_file(client, info(), session_factory=sync_factory, temp_dir=tmp_path) as download,
     ):
         assert download is not None
+        await confirm(sync_factory, download)
     assert len(scryfall.downloads) == 1
 
 
@@ -401,6 +415,7 @@ async def test_older_updated_at_than_the_last_success_is_not_treated_as_unchange
         open_bulk_file(client, info(), session_factory=sync_factory, temp_dir=tmp_path) as download,
     ):
         assert download is not None
+        await confirm(sync_factory, download)
     assert len(scryfall.downloads) == 1
 
 
@@ -416,6 +431,7 @@ async def test_a_success_of_the_other_kind_does_not_make_this_kind_unchanged(
         ) as download,
     ):
         assert download is not None
+        await confirm(sync_factory, download)
     assert len(scryfall.downloads) == 1
 
 
@@ -432,6 +448,8 @@ async def test_kinds_are_independent_oracle_unchanged_while_default_changed(
                 client, info(kind), session_factory=sync_factory, temp_dir=tmp_path
             ) as download:
                 results[kind] = download is not None
+                if download is not None:
+                    await confirm(sync_factory, download)
     assert results == {"oracle_cards": False, "default_cards": True}
     assert [str(r.url) for r in scryfall.downloads] == [
         "https://data.scryfall.io/default_cards/default_cards.json"
@@ -454,6 +472,8 @@ async def test_second_sync_of_an_unchanged_index_downloads_nothing(
                     client, found[kind], session_factory=sync_factory, temp_dir=tmp_path
                 ) as download:
                     got.append(download is not None)
+                    if download is not None:
+                        await confirm(sync_factory, download)
         return got
 
     assert await sync() == [True, True]
@@ -500,6 +520,7 @@ async def test_default_temporary_directory_is_the_system_temp_dir_and_is_cleaned
         assert download is not None
         paths.append(download.path)
         assert download.path.is_file()
+        await confirm(sync_factory, download)
     assert in_system_temp_dir(paths[0])
     assert not paths[0].exists()
 
@@ -565,6 +586,7 @@ async def test_body_is_written_in_chunks_of_at_most_one_megabyte(
     ):
         assert download is not None
         assert download.path.stat().st_size == total
+        await confirm(sync_factory, download)
     assert sizes, "no write to the temporary file was observed through os.fdopen"
     assert max(sizes) <= MIB
     assert sum(sizes) == total
@@ -607,6 +629,7 @@ async def test_download_memory_stays_under_50_mb_for_a_body_well_above_50_mb(
             with download.path.open("rb") as handle:
                 while piece := handle.read(MIB):
                     digest.update(piece)
+            await confirm(sync_factory, download)
     finally:
         tracemalloc.stop()
     expected = hashlib.sha256()
@@ -877,6 +900,371 @@ async def test_failed_record_is_committed_for_real_and_the_catalogue_is_untouche
         with cleanup.begin() as connection:
             connection.execute(text("TRUNCATE card_sync_runs, printings, cards CASCADE"))
         cleanup.dispose()
+
+
+# ---------------------------------------------------------------- success commits with the data
+
+
+@pytest.fixture
+async def real(migrated_url: str) -> AsyncIterator[tuple[Factory, Factory]]:
+    """(writer, reader) session factories on separate engines of a migrated database.
+
+    Nothing is wrapped in an outer transaction, so only a real commit is visible to the reader.
+    """
+    writer = create_async_engine(migrated_url)
+    reader = create_async_engine(migrated_url)
+    try:
+        yield (
+            async_sessionmaker(writer, class_=AppSession, expire_on_commit=False),
+            async_sessionmaker(reader, class_=AppSession, expire_on_commit=False),
+        )
+    finally:
+        await writer.dispose()
+        await reader.dispose()
+        cleanup = create_engine(migrated_url)
+        with cleanup.begin() as connection:
+            connection.execute(text("TRUNCATE card_sync_runs, printings, cards CASCADE"))
+        cleanup.dispose()
+
+
+async def committed_runs(reader: Factory) -> list[CardSyncRun]:
+    async with reader() as session:
+        return await runs(session, "oracle_cards")
+
+
+async def card_count(reader: Factory) -> int:
+    async with reader() as session:
+        return (await session.execute(select(func.count()).select_from(Card))).scalar_one()
+
+
+async def next_sync(
+    writer: Factory, directory: Path, scryfall: Scryfall | None = None
+) -> tuple[bool, Scryfall]:
+    """Open oracle_cards again, committing success if it downloads; True when it downloaded."""
+    scryfall = scryfall or Scryfall()
+    downloaded = False
+    async with (
+        scryfall.client() as client,
+        open_bulk_file(client, info(), session_factory=writer, temp_dir=directory) as download,
+    ):
+        if download is not None:
+            downloaded = True
+            await confirm(writer, download)
+    return downloaded, scryfall
+
+
+async def test_marked_and_committed_run_is_success_and_the_next_sync_is_unchanged(
+    real: tuple[Factory, Factory], tmp_path: Path
+) -> None:
+    writer, reader = real
+    first = Scryfall()
+    async with (
+        first.client() as client,
+        open_bulk_file(client, info(), session_factory=writer, temp_dir=tmp_path) as download,
+    ):
+        assert download is not None
+        async with writer() as session:
+            await download.mark_success(session, counts={"cards": 7})
+            await session.commit()
+    assert leftovers(tmp_path) == []
+    rows = await committed_runs(reader)
+    assert [r.status for r in rows] == ["success"]
+    assert rows[0].finished_at is not None
+    assert rows[0].error == ""
+    assert rows[0].counts == {"cards": 7, "bytes_downloaded": len(BODY), "bulk_size": len(BODY)}
+    again = Scryfall()
+    downloaded, _ = await next_sync(writer, tmp_path, again)
+    assert downloaded is False
+    assert again.requests == []
+    assert [r.status for r in await committed_runs(reader)] == ["success", "unchanged"]
+
+
+async def test_run_is_still_running_until_the_caller_commits(
+    real: tuple[Factory, Factory], tmp_path: Path
+) -> None:
+    writer, reader = real
+    scryfall = Scryfall()
+    async with (
+        scryfall.client() as client,
+        open_bulk_file(client, info(), session_factory=writer, temp_dir=tmp_path) as download,
+    ):
+        assert download is not None
+        async with writer() as session:
+            await download.mark_success(session)
+            await session.flush()
+            assert [r.status for r in await committed_runs(reader)] == ["running"]
+            await session.commit()
+        assert [r.status for r in await committed_runs(reader)] == ["success"]
+
+
+async def test_marked_but_rolled_back_run_is_failed_raises_and_the_next_sync_downloads(
+    real: tuple[Factory, Factory], tmp_path: Path
+) -> None:
+    writer, reader = real
+    scryfall = Scryfall()
+
+    async def body() -> None:
+        async with (
+            scryfall.client() as client,
+            open_bulk_file(client, info(), session_factory=writer, temp_dir=tmp_path) as download,
+        ):
+            assert download is not None
+            async with writer() as session:
+                await download.mark_success(session)
+                await session.flush()
+                await session.rollback()
+
+    with pytest.raises(BulkDownloadError):
+        await body()
+    assert leftovers(tmp_path) == []
+    rows = await committed_runs(reader)
+    assert [r.status for r in rows] == ["failed"]
+    assert "load not confirmed" in rows[0].error
+    assert rows[0].finished_at is not None
+    downloaded, retry = await next_sync(writer, tmp_path)
+    assert downloaded is True
+    assert len(retry.downloads) == 1
+    assert [r.status for r in await committed_runs(reader)] == ["failed", "success"]
+
+
+async def test_clean_exit_without_marking_is_failed_raises_and_the_next_sync_downloads(
+    real: tuple[Factory, Factory], tmp_path: Path
+) -> None:
+    writer, reader = real
+    scryfall = Scryfall()
+
+    async def body() -> None:
+        async with (
+            scryfall.client() as client,
+            open_bulk_file(client, info(), session_factory=writer, temp_dir=tmp_path) as download,
+        ):
+            assert download is not None
+
+    with pytest.raises(BulkDownloadError):
+        await body()
+    assert leftovers(tmp_path) == []
+    rows = await committed_runs(reader)
+    assert [r.status for r in rows] == ["failed"]
+    assert "load not confirmed" in rows[0].error
+    downloaded, retry = await next_sync(writer, tmp_path)
+    assert downloaded is True
+    assert len(retry.downloads) == 1
+
+
+async def test_success_row_and_the_callers_data_commit_together(
+    real: tuple[Factory, Factory], tmp_path: Path
+) -> None:
+    writer, reader = real
+    scryfall = Scryfall()
+    async with (
+        scryfall.client() as client,
+        open_bulk_file(client, info(), session_factory=writer, temp_dir=tmp_path) as download,
+    ):
+        assert download is not None
+        async with writer() as session:
+            session.add(CardFactory.build())
+            await download.mark_success(session)
+            await session.commit()
+    assert await card_count(reader) == 1
+    assert [r.status for r in await committed_runs(reader)] == ["success"]
+    assert leftovers(tmp_path) == []
+
+
+async def test_rolling_back_the_callers_transaction_loses_both_the_data_and_the_success(
+    real: tuple[Factory, Factory], tmp_path: Path
+) -> None:
+    writer, reader = real
+    scryfall = Scryfall()
+
+    async def body() -> None:
+        async with (
+            scryfall.client() as client,
+            open_bulk_file(client, info(), session_factory=writer, temp_dir=tmp_path) as download,
+        ):
+            assert download is not None
+            async with writer() as session:
+                session.add(CardFactory.build())
+                await download.mark_success(session)
+                await session.flush()
+                await session.rollback()
+
+    with pytest.raises(BulkDownloadError):
+        await body()
+    assert await card_count(reader) == 0
+    assert [r.status for r in await committed_runs(reader)] == ["failed"]
+    assert leftovers(tmp_path) == []
+
+
+async def test_failing_commit_of_the_callers_data_leaves_a_failed_run_and_no_new_data(
+    real: tuple[Factory, Factory], tmp_path: Path
+) -> None:
+    """A loader whose commit raises: the exception wins, the run is failed, nothing is loaded."""
+    writer, reader = real
+    scryfall = Scryfall()
+    existing = CardFactory.build()
+    async with writer() as session:
+        session.add(existing)
+        await session.commit()
+
+    async def body() -> None:
+        async with (
+            scryfall.client() as client,
+            open_bulk_file(client, info(), session_factory=writer, temp_dir=tmp_path) as download,
+        ):
+            assert download is not None
+            async with writer() as session:
+                session.add(CardFactory.build(oracle_id=existing.oracle_id))
+                await download.mark_success(session)
+                await session.commit()
+
+    with pytest.raises(Exception, match=r"(?i)duplicate|unique"):
+        await body()
+    assert await card_count(reader) == 1
+    assert [r.status for r in await committed_runs(reader)] == ["failed"]
+    assert leftovers(tmp_path) == []
+    downloaded, _ = await next_sync(writer, tmp_path)
+    assert downloaded is True
+
+
+async def test_cancellation_after_the_callers_commit_keeps_the_run_success(
+    real: tuple[Factory, Factory], tmp_path: Path
+) -> None:
+    writer, reader = real
+    scryfall = Scryfall()
+    committed = asyncio.Event()
+
+    async def work() -> None:
+        async with (
+            scryfall.client() as client,
+            open_bulk_file(client, info(), session_factory=writer, temp_dir=tmp_path) as download,
+        ):
+            assert download is not None
+            await confirm(writer, download)
+            committed.set()
+            await asyncio.sleep(60)
+
+    task = asyncio.create_task(work())
+    await asyncio.wait_for(committed.wait(), 10)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert [r.status for r in await committed_runs(reader)] == ["success"]
+    assert leftovers(tmp_path) == []
+    downloaded, _ = await next_sync(writer, tmp_path)
+    assert downloaded is False
+
+
+async def test_exception_after_the_callers_commit_does_not_overwrite_the_success(
+    real: tuple[Factory, Factory], tmp_path: Path
+) -> None:
+    writer, reader = real
+    scryfall = Scryfall()
+
+    async def body() -> None:
+        async with (
+            scryfall.client() as client,
+            open_bulk_file(client, info(), session_factory=writer, temp_dir=tmp_path) as download,
+        ):
+            assert download is not None
+            await confirm(writer, download)
+            raise ValueError("late problem after the commit")
+
+    with pytest.raises(ValueError, match="late"):
+        await body()
+    assert [r.status for r in await committed_runs(reader)] == ["success"]
+    assert leftovers(tmp_path) == []
+
+
+async def test_cancellation_before_the_callers_commit_records_failed(
+    real: tuple[Factory, Factory], tmp_path: Path
+) -> None:
+    writer, reader = real
+    scryfall = Scryfall()
+    entered = asyncio.Event()
+
+    async def work() -> None:
+        async with (
+            scryfall.client() as client,
+            open_bulk_file(client, info(), session_factory=writer, temp_dir=tmp_path),
+        ):
+            entered.set()
+            await asyncio.sleep(60)
+
+    task = asyncio.create_task(work())
+    await asyncio.wait_for(entered.wait(), 10)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    rows = await committed_runs(reader)
+    assert [r.status for r in rows] == ["failed"]
+    assert rows[0].error.strip() != ""
+    assert leftovers(tmp_path) == []
+
+
+async def test_missing_temp_directory_ends_the_run_failed_not_running(
+    app_schema: AppSession, sync_factory: Factory, tmp_path: Path
+) -> None:
+    scryfall = Scryfall()
+    caught: BaseException | None = None
+    try:
+        async with (
+            scryfall.client() as client,
+            open_bulk_file(
+                client, info(), session_factory=sync_factory, temp_dir=tmp_path / "does-not-exist"
+            ),
+        ):
+            pytest.fail("the block must not be entered")
+    except OSError as exc:
+        caught = exc
+    assert caught is not None
+    rows = await runs(app_schema, "oracle_cards")
+    assert [r.status for r in rows] == ["failed"]
+    assert rows[0].error.strip() != ""
+    assert rows[0].finished_at is not None
+    assert scryfall.downloads == []
+    assert leftovers(tmp_path) == []
+
+
+async def test_index_entry_missing_for_one_kind_records_failed_for_that_kind_only(
+    app_schema: AppSession, sync_factory: Factory
+) -> None:
+    document = index_document()
+    document["data"] = [e for e in document["data"] if e["type"] != "default_cards"]
+    scryfall = Scryfall(index=httpx.Response(200, json=document))
+    async with scryfall.client() as client:
+        with pytest.raises(BulkDownloadError):
+            await fetch_bulk_index(client, session_factory=sync_factory)
+    rows = await runs(app_schema)
+    assert [(r.file_kind, r.status) for r in rows] == [("default_cards", "failed")]
+    assert rows[0].error.strip() != ""
+
+
+async def test_unreadable_index_records_failed_for_both_kinds(
+    app_schema: AppSession, sync_factory: Factory
+) -> None:
+    scryfall = Scryfall(index=httpx.Response(404, json={"object": "error"}))
+    async with scryfall.client() as client:
+        with pytest.raises(httpx.HTTPStatusError):
+            await fetch_bulk_index(client, session_factory=sync_factory)
+    rows = await runs(app_schema)
+    assert sorted((r.file_kind, r.status) for r in rows) == [
+        ("default_cards", "failed"),
+        ("oracle_cards", "failed"),
+    ]
+
+
+@pytest.mark.parametrize("kind", ["oracle_cards", "default_cards"])
+async def test_duplicate_entries_of_a_requested_type_are_an_error(
+    app_schema: AppSession, sync_factory: Factory, kind: str
+) -> None:
+    document = index_document()
+    document["data"].append(bulk_entry(kind, "2026-11-21T09:00:00.000+00:00"))
+    scryfall = Scryfall(index=httpx.Response(200, json=document))
+    async with scryfall.client() as client:
+        with pytest.raises(BulkDownloadError):
+            await fetch_bulk_index(client, session_factory=sync_factory)
+    assert {r.status for r in await runs(app_schema)} == {"failed"}
+    assert scryfall.downloads == []
 
 
 # ---------------------------------------------------------------- T-3.1.3.1: the model

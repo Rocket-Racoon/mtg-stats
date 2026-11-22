@@ -511,7 +511,16 @@ ROWS: dict[str, tuple[str, list[dict[str, Any]], str]] = {
         ],
         "ok",
     ),
-    "group_drain": ("pending", [{"source_seat": 2, "amount": 1, "gain": True}], "ok"),
+    # S-6.1.7 (4.8): an eliminated SOURCE is seat_eliminated, before the amount rule (the second
+    # payload has a bad amount as well). An eliminated OPPONENT is skipped, see the test below.
+    "group_drain": (
+        "seat_eliminated",
+        [
+            {"source_seat": 2, "amount": 1, "gain": True},
+            {"source_seat": 2, "amount": 0, "gain": False},
+        ],
+        "seat_eliminated",
+    ),
     "player_conceded": ("seat_eliminated", [{"seat": 2}], "seat_eliminated"),
     "player_eliminated": (
         "seat_eliminated",
@@ -555,6 +564,14 @@ def test_criterion_4_a_no_op_type_accepts_an_eliminated_seat_and_changes_only_la
             assert canon(after) == canon(
                 before.model_copy(update={"last_seq": before.last_seq + 1})
             )
+
+
+def test_criterion_4_group_drain_skips_eliminated_seat_2_as_an_opponent() -> None:
+    before = base4()
+    after = accept(before, ev("group_drain", {"source_seat": 1, "amount": 1, "gain": True}))
+    assert seat_of(after, 2) == seat_of(before, 2)
+    assert seat_of(after, 1).life == seat_of(before, 1).life + 2
+    assert seat_of(after, 3).life == seat_of(before, 3).life - 1
 
 
 def test_criterion_4_seat_moved_with_correction_may_name_an_eliminated_seat() -> None:

@@ -3,7 +3,7 @@
 import asyncio
 import gzip
 import tracemalloc
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -11,11 +11,13 @@ from typing import Any
 import httpx
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.cards.models import Card, CardSyncRun
 from app.cards.scryfall_client import ScryfallClient
 from app.cards.services import (
+    BulkDownload,
     BulkDownloadError,
     BulkFileInfo,
     fetch_bulk_index,
@@ -86,6 +88,13 @@ async def factory(app_schema: AppSession) -> Factory:
     )
 
 
+async def confirm(factory: Factory, download: BulkDownload) -> None:
+    """What a loader does: mark the run successful in its own session and commit."""
+    async with factory() as session:
+        await download.mark_success(session)
+        await session.commit()
+
+
 async def runs(session: AppSession) -> list[CardSyncRun]:
     result = await session.execute(select(CardSyncRun).order_by(CardSyncRun.started_at))
     return list(result.scalars())
@@ -149,17 +158,44 @@ async def test_fetch_bulk_index_reads_the_index_once(factory: Factory) -> None:
     assert found["default_cards"].size == len(BODY)
 
 
-async def test_fetch_bulk_index_failure_records_failed_for_both_kinds(
+async def test_fetch_bulk_index_records_failed_only_for_the_bad_entry(
     app_schema: AppSession, factory: Factory
 ) -> None:
     server = Server(index_response=httpx.Response(200, json={"data": [entry("oracle_cards")]}))
+    async with server.client() as client:
+        with pytest.raises(BulkDownloadError, match="default_cards"):
+            await fetch_bulk_index(client, session_factory=factory)
+    rows = await runs(app_schema)
+    assert [(r.file_kind, r.status) for r in rows] == [("default_cards", "failed")]
+    assert "default_cards" in rows[0].error
+    assert rows[0].bulk_updated_at is None
+
+
+async def test_fetch_bulk_index_records_failed_for_both_kinds_when_unreadable(
+    app_schema: AppSession, factory: Factory
+) -> None:
+    server = Server(index_response=httpx.Response(200, json={"nope": 1}))
     async with server.client() as client:
         with pytest.raises(BulkDownloadError):
             await fetch_bulk_index(client, session_factory=factory)
     rows = await runs(app_schema)
     assert sorted(r.file_kind for r in rows) == ["default_cards", "oracle_cards"]
     assert {r.status for r in rows} == {"failed"}
-    assert all("default_cards" in r.error and r.bulk_updated_at is None for r in rows)
+
+
+def test_parse_bulk_index_rejects_duplicate_entries_of_a_requested_type() -> None:
+    document = {"data": [entry("oracle_cards"), entry("oracle_cards"), entry("default_cards")]}
+    with pytest.raises(BulkDownloadError, match="2 oracle_cards"):
+        parse_bulk_index(document)
+
+
+@pytest.mark.parametrize(("kind", "status"), [("oracle_cards", "bogus"), ("all_cards", "success")])
+async def test_check_constraints_reject_an_unknown_status_and_file_kind(
+    app_schema: AppSession, kind: str, status: str
+) -> None:
+    app_schema.add(CardSyncRun(file_kind=kind, status=status, started_at=datetime.now(UTC)))
+    with pytest.raises(IntegrityError):
+        await app_schema.flush()
 
 
 async def test_unchanged_file_is_skipped_without_a_request(
@@ -193,6 +229,7 @@ async def test_only_a_success_run_counts_for_the_change_check(
         open_bulk_file(client, info(), session_factory=factory, temp_dir=tmp_path) as download,
     ):
         assert download is not None
+        await confirm(factory, download)
     assert len(server.downloads()) == 1
 
 
@@ -208,10 +245,39 @@ async def test_force_downloads_an_unchanged_file(
         ) as download,
     ):
         assert download is not None
+        await confirm(factory, download)
     assert len(server.downloads()) == 1
 
 
-async def test_changed_file_is_downloaded_and_recorded_as_success(
+async def attempt(
+    server: Server,
+    factory: Factory,
+    tmp_path: Path,
+    *,
+    body_error: Exception | None = None,
+    body: Callable[[BulkDownload], Awaitable[None]] | None = None,
+) -> BaseException | None:
+    """Run one download; return the exception that came out of it, if any."""
+    try:
+        async with (
+            server.client() as client,
+            open_bulk_file(client, info(), session_factory=factory, temp_dir=tmp_path) as download,
+        ):
+            assert download is not None
+            if body is not None:
+                await body(download)
+            if body_error is not None:
+                raise body_error
+    except Exception as exc:
+        return exc
+    return None
+
+
+def leftovers(directory: Path) -> list[Path]:
+    return list(directory.iterdir())
+
+
+async def test_changed_file_is_downloaded_and_a_marked_committed_run_is_success(
     app_schema: AppSession, factory: Factory, tmp_path: Path
 ) -> None:
     await seed_success(app_schema, updated=UPDATED - timedelta(days=1))
@@ -226,34 +292,101 @@ async def test_changed_file_is_downloaded_and_recorded_as_success(
         assert download.bytes_written == len(BODY)
         assert (await runs(app_schema))[-1].status == "running"
         download.counts["cards"] = 7
+        async with factory() as session:
+            await download.mark_success(session, {"updated": 2})
+            await session.commit()
     assert leftovers(tmp_path) == []
     last = (await runs(app_schema))[-1]
     assert last.status == "success"
     assert last.finished_at is not None
     assert last.bulk_updated_at == UPDATED
-    assert last.counts == {"cards": 7, "bytes_downloaded": len(BODY), "bulk_size": len(BODY)}
+    assert last.counts == {
+        "cards": 7,
+        "updated": 2,
+        "bytes_downloaded": len(BODY),
+        "bulk_size": len(BODY),
+    }
     assert server.downloads()[0].headers["User-Agent"].startswith("MTGStats/")
+    async with (
+        server.client() as client,
+        open_bulk_file(client, info(), session_factory=factory, temp_dir=tmp_path) as again,
+    ):
+        assert again is None
 
 
-async def attempt(
-    server: Server, factory: Factory, tmp_path: Path, *, body_error: Exception | None = None
-) -> BaseException | None:
-    """Run one download; return the exception that came out of it, if any."""
-    try:
+async def test_marked_but_rolled_back_run_is_failed_and_the_next_sync_downloads_again(
+    app_schema: AppSession, factory: Factory, tmp_path: Path
+) -> None:
+    server = Server()
+
+    async def rolled_back(download: BulkDownload) -> None:
+        async with factory() as session:
+            await download.mark_success(session)
+            await session.rollback()
+
+    caught = await attempt(server, factory, tmp_path, body=rolled_back)
+    assert isinstance(caught, BulkDownloadError)
+    assert "load not confirmed" in str(caught)
+    assert leftovers(tmp_path) == []
+    last = (await runs(app_schema))[-1]
+    assert last.status == "failed"
+    assert "load not confirmed" in last.error
+    async with (
+        server.client() as client,
+        open_bulk_file(client, info(), session_factory=factory, temp_dir=tmp_path) as again,
+    ):
+        assert again is not None
+        await confirm(factory, again)
+    assert len(server.downloads()) == 2
+
+
+async def test_clean_exit_without_marking_success_is_failed(
+    app_schema: AppSession, factory: Factory, tmp_path: Path
+) -> None:
+    server = Server()
+    with pytest.raises(BulkDownloadError, match="load not confirmed"):
+        async with (
+            server.client() as client,
+            open_bulk_file(client, info(), session_factory=factory, temp_dir=tmp_path),
+        ):
+            pass
+    assert leftovers(tmp_path) == []
+    assert (await runs(app_schema))[-1].status == "failed"
+
+
+async def test_cancellation_after_the_callers_commit_keeps_the_success(
+    app_schema: AppSession, factory: Factory, tmp_path: Path
+) -> None:
+    server = Server()
+    committed = asyncio.Event()
+
+    async def work() -> None:
         async with (
             server.client() as client,
             open_bulk_file(client, info(), session_factory=factory, temp_dir=tmp_path) as download,
         ):
             assert download is not None
-            if body_error is not None:
-                raise body_error
-    except Exception as exc:
-        return exc
-    return None
+            await confirm(factory, download)
+            committed.set()
+            await asyncio.sleep(60)
+
+    task = asyncio.create_task(work())
+    await committed.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert leftovers(tmp_path) == []
+    assert (await runs(app_schema))[-1].status == "success"
 
 
-def leftovers(directory: Path) -> list[Path]:
-    return list(directory.iterdir())
+async def test_missing_temp_dir_fails_the_run_instead_of_leaving_it_running(
+    app_schema: AppSession, factory: Factory, tmp_path: Path
+) -> None:
+    caught = await attempt(Server(), factory, tmp_path / "does-not-exist")
+    assert isinstance(caught, OSError)
+    last = (await runs(app_schema))[-1]
+    assert last.status == "failed"
+    assert "FileNotFoundError" in last.error
 
 
 async def test_body_error_records_failed_and_removes_the_temp_file(
@@ -340,8 +473,8 @@ async def test_incomplete_body_is_a_failed_run(
     message: str,
 ) -> None:
     caught = await attempt(Server(response), factory, tmp_path)
-    assert caught is not None
-    assert message in str(caught) or isinstance(caught, httpx.HTTPError)
+    assert isinstance(caught, BulkDownloadError)
+    assert message in str(caught)
     assert leftovers(tmp_path) == []
     assert (await runs(app_schema))[-1].status == "failed"
 
@@ -358,6 +491,7 @@ async def test_gzip_body_is_checked_against_content_length_not_index_size(
         ) as download,
     ):
         assert download is not None
+        await confirm(factory, download)
         assert download.path.read_bytes() == BODY
     assert (await runs(app_schema))[-1].status == "success"
 
@@ -382,6 +516,7 @@ async def test_large_download_streams_with_flat_memory(
             ) as download,
         ):
             assert download is not None
+            await confirm(factory, download)
             assert download.path.stat().st_size == total
             _, peak = tracemalloc.get_traced_memory()
     finally:

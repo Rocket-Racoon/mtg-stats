@@ -5,16 +5,18 @@ whether Scryfall published something new, and stream a changed file to a tempora
 and merging belong to S-3.1.4 to S-3.1.6, scheduling and ``--force`` to S-3.1.7.
 
 Every attempt leaves one ``CardSyncRun`` row per file kind (statuses in
-``app.cards.models.SYNC_RUN_STATUSES``). These functions own their transactions: each row is
-written and committed in a short session of its own, so a ``failed`` row survives whatever the
-surrounding work does and the download never holds a database transaction open.
+``app.cards.models.SYNC_RUN_STATUSES``). ``running``, ``unchanged`` and ``failed`` rows are
+written by these functions in short sessions of their own, so a ``failed`` row survives whatever
+the surrounding work does and the download never holds a database transaction open. ``success``
+is different: only the caller writes it, in the same transaction as the data it loaded (see
+:class:`BulkDownload`), so a run is never ``success`` for data that was not committed.
 
-Completeness: the body is counted as it is written. Scryfall sends the files compressed and
-``httpx`` decodes them, so the bytes written are not necessarily the index ``size``. What is
-checked is (1) the transport-level byte count (``num_bytes_downloaded``) against
-``Content-Length``, and (2) for a body served without ``Content-Encoding``, the bytes written
-against the index ``size``. Truncated chunked bodies are rejected by the HTTP layer itself. Any
-mismatch is a failed run.
+Completeness: the body is counted as it is written. What is checked is (1) the transport-level
+byte count (``num_bytes_downloaded``) against ``Content-Length``, and (2) for a body served
+without ``Content-Encoding``, the bytes written against the index ``size``. A body served with
+a ``Content-Encoding`` is decoded by ``httpx``, so its written bytes differ from ``size`` and
+only (1) applies (a defensive case). Truncated chunked bodies are rejected by the HTTP layer
+itself, and an empty body is rejected. Any mismatch is a failed run.
 """
 
 import asyncio
@@ -22,7 +24,7 @@ import contextlib
 import logging
 import os
 import tempfile
-from collections.abc import AsyncIterator, Coroutine
+from collections.abc import AsyncIterator, Coroutine, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -30,7 +32,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.cards import repository
 from app.cards.models import BULK_FILE_KINDS, CardSyncRun
@@ -65,8 +67,9 @@ class BulkFileInfo:
 class BulkDownload:
     """A bulk file on disk, valid inside :func:`open_bulk_file`'s ``async with`` block only.
 
-    The caller reads ``path``, then may put its run summary in ``counts``; a clean exit of the
-    block records the run as ``success`` with those counts, an exception records ``failed``.
+    Contract for the caller: read ``path`` and load the data in its own session, call
+    :meth:`mark_success` on that same session before committing, and commit once, so the data
+    and the ``success`` row are committed together or rolled back together.
     """
 
     run_id: UUID
@@ -74,6 +77,28 @@ class BulkDownload:
     path: Path
     bytes_written: int
     counts: dict[str, Any] = field(default_factory=dict)
+
+    async def mark_success(
+        self, session: AsyncSession, counts: dict[str, Any] | None = None
+    ) -> None:
+        """Set the run to ``success`` in the caller's ``session``; never commits.
+
+        ``counts`` (merged over ``self.counts``, plus ``bytes_downloaded`` and ``bulk_size``)
+        becomes the run summary. The caller's commit makes the row ``success``; a rollback
+        leaves it ``running`` and the exit of the block then records ``failed``.
+        """
+        run = await repository.get_sync_run(session, self.run_id)
+        if run is None:
+            raise BulkDownloadError(f"sync run {self.run_id} does not exist")
+        run.status = "success"
+        run.finished_at = _now()
+        run.error = ""
+        run.counts = {
+            **self.counts,
+            **(counts or {}),
+            "bytes_downloaded": self.bytes_written,
+            "bulk_size": self.info.size,
+        }
 
 
 def _parse_updated_at(value: object) -> datetime:
@@ -86,29 +111,58 @@ def _parse_updated_at(value: object) -> datetime:
     return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed
 
 
+def _parse_entry(kind: str, by_type: dict[str, list[Any]]) -> BulkFileInfo:
+    entries = by_type.get(kind, [])
+    if not entries:
+        raise BulkDownloadError(f"bulk-data has no {kind} entry")
+    if len(entries) > 1:
+        raise BulkDownloadError(f"bulk-data has {len(entries)} {kind} entries")
+    entry = entries[0]
+    uri, size = entry.get("download_uri"), entry.get("size")
+    if not isinstance(uri, str) or not uri:
+        raise BulkDownloadError(f"{kind} entry has no download_uri")
+    if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+        raise BulkDownloadError(f"{kind} entry has no valid size")
+    return BulkFileInfo(kind, uri, _parse_updated_at(entry.get("updated_at")), size)
+
+
+def parse_bulk_index_entries(
+    document: Any, kinds: tuple[str, ...] = BULK_FILE_KINDS
+) -> tuple[dict[str, BulkFileInfo], dict[str, BulkDownloadError]]:
+    """Split a ``GET /bulk-data`` document into the usable entries and the per-kind errors.
+
+    Raises:
+        BulkDownloadError: if the document itself is malformed (no ``data`` list).
+    """
+    entries = document.get("data") if isinstance(document, dict) else None
+    if not isinstance(entries, list):
+        raise BulkDownloadError("bulk-data response has no data list")
+    by_type: dict[str, list[Any]] = {}
+    for e in entries:
+        if isinstance(e, dict) and isinstance(e.get("type"), str):
+            by_type.setdefault(e["type"], []).append(e)
+    found: dict[str, BulkFileInfo] = {}
+    errors: dict[str, BulkDownloadError] = {}
+    for kind in kinds:
+        try:
+            found[kind] = _parse_entry(kind, by_type)
+        except BulkDownloadError as exc:
+            errors[kind] = exc
+    return found, errors
+
+
 def parse_bulk_index(
     document: Any, kinds: tuple[str, ...] = BULK_FILE_KINDS
 ) -> dict[str, BulkFileInfo]:
     """Pick the ``kinds`` entries out of a ``GET /bulk-data`` document.
 
     Raises:
-        BulkDownloadError: if the document is malformed or a requested entry is missing.
+        BulkDownloadError: if the document is malformed, a requested entry is missing or
+            invalid, or a requested ``type`` appears more than once.
     """
-    entries = document.get("data") if isinstance(document, dict) else None
-    if not isinstance(entries, list):
-        raise BulkDownloadError("bulk-data response has no data list")
-    by_type = {e["type"]: e for e in entries if isinstance(e, dict) and "type" in e}
-    found: dict[str, BulkFileInfo] = {}
-    for kind in kinds:
-        entry = by_type.get(kind)
-        if entry is None:
-            raise BulkDownloadError(f"bulk-data has no {kind} entry")
-        uri, size = entry.get("download_uri"), entry.get("size")
-        if not isinstance(uri, str) or not uri:
-            raise BulkDownloadError(f"{kind} entry has no download_uri")
-        if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
-            raise BulkDownloadError(f"{kind} entry has no valid size")
-        found[kind] = BulkFileInfo(kind, uri, _parse_updated_at(entry.get("updated_at")), size)
+    found, errors = parse_bulk_index_entries(document, kinds)
+    for error in errors.values():
+        raise error
     return found
 
 
@@ -158,7 +212,8 @@ async def _finish(
 ) -> None:
     async with session_factory() as session:
         run = await repository.get_sync_run(session, run_id)
-        if run is not None:
+        # A finished run (the caller committed its success) is never overwritten.
+        if run is not None and run.status == "running":
             run.status = status
             run.finished_at = _now()
             run.error = error
@@ -185,20 +240,28 @@ async def fetch_bulk_index(
 ) -> dict[str, BulkFileInfo]:
     """Read the ``oracle_cards`` and ``default_cards`` entries of ``GET /bulk-data``.
 
-    If the index cannot be read, a ``failed`` run is recorded for every kind and the error
-    is re-raised.
+    If the index cannot be read, a ``failed`` run is recorded for every kind. If it is read
+    but an entry is missing or invalid, only for those kinds. The error is re-raised.
     """
     factory = session_factory or get_sessionmaker()
     try:
-        return parse_bulk_index(await client.get_json(BULK_INDEX_PATH), kinds)
+        found, errors = parse_bulk_index_entries(await client.get_json(BULK_INDEX_PATH), kinds)
     except BaseException as exc:
-        for kind in kinds:
-            await _guarded(
-                _record(
-                    factory, kind=kind, status="failed", bulk_updated_at=None, error=_describe(exc)
-                )
-            )
+        await _record_failures(factory, dict.fromkeys(kinds, exc))
         raise
+    if errors:
+        await _record_failures(factory, errors)
+        raise next(iter(errors.values()))
+    return found
+
+
+async def _record_failures(factory: SessionFactory, failures: Mapping[str, BaseException]) -> None:
+    for kind, error in failures.items():
+        await _guarded(
+            _record(
+                factory, kind=kind, status="failed", bulk_updated_at=None, error=_describe(error)
+            )
+        )
 
 
 async def is_unchanged(
@@ -256,9 +319,15 @@ async def open_bulk_file(
     - Unchanged: an ``unchanged`` run is recorded and nothing is downloaded.
     - Changed: a ``running`` run is recorded, the file is streamed (1 MB chunks) into a
       temporary file in ``temp_dir`` (default: the system temp dir, which honours ``TMPDIR``)
-      and yielded. The block's clean exit records ``success`` with ``counts`` (plus
-      ``bytes_downloaded`` and ``bulk_size``); any exception, including a failed or incomplete
-      download and cancellation, records ``failed`` with the error and is re-raised.
+      and yielded.
+    - The caller loads the data in its own session and calls
+      :meth:`BulkDownload.mark_success` on that session before its one commit. The service
+      never records ``success`` itself.
+    - On leaving the block: the run already ``success`` (the caller's transaction committed)
+      is left alone. An exception or cancellation (including a failed or incomplete download
+      or an unusable temp directory) records ``failed`` with the error, then re-raises. A
+      clean exit with the run still ``running`` (never marked, or the caller's transaction
+      rolled back) records ``failed`` ("load not confirmed") and raises ``BulkDownloadError``.
     - The temporary file is deleted on every path.
     """
     factory = session_factory or get_sessionmaker()
@@ -270,15 +339,31 @@ async def open_bulk_file(
     run_id = await _record(
         factory, kind=info.kind, status="running", bulk_updated_at=info.updated_at, finished=False
     )
-    fd, name = tempfile.mkstemp(prefix=f"scryfall-{info.kind}-", suffix=".json", dir=temp_dir)
+    name: str | None = None
     try:
+        fd, name = tempfile.mkstemp(prefix=f"scryfall-{info.kind}-", suffix=".json", dir=temp_dir)
         written = await _download(client, info, fd)
         download = BulkDownload(run_id, info, Path(name), written)
         yield download
-        counts = {**download.counts, "bytes_downloaded": written, "bulk_size": info.size}
-        await _guarded(_finish(factory, run_id, status="success", counts=counts))
+        if await _status_of(factory, run_id) == "running":
+            raise BulkDownloadError(
+                f"{info.kind}: load not confirmed: the run was never marked successful "
+                "in a committed transaction"
+            )
     except BaseException as exc:
+        if isinstance(exc, Exception):
+            logger.exception("bulk file %s failed", info.kind)
+        else:
+            logger.warning("bulk file %s interrupted by %s", info.kind, type(exc).__name__)
         await _guarded(_finish(factory, run_id, status="failed", error=_describe(exc)))
         raise
     finally:
-        _unlink(name)
+        if name is not None:
+            _unlink(name)
+
+
+async def _status_of(session_factory: SessionFactory, run_id: UUID) -> str | None:
+    """The committed status of a run, read in a fresh session."""
+    async with session_factory() as session:
+        run = await repository.get_sync_run(session, run_id)
+        return None if run is None else run.status

@@ -171,10 +171,10 @@ class CardSyncRun(IdMixin, Base):
         CheckConstraint(f"file_kind IN ({_KIND_LIST})", name="file_kind_valid"),
         CheckConstraint(f"status IN ({_STATUS_LIST})", name="status_valid"),
         Index(
-            "ix_card_sync_runs_file_kind_status_bulk_updated_at",
+            "ix_card_sync_runs_file_kind_status_finished_at",
             "file_kind",
             "status",
-            "bulk_updated_at",
+            "finished_at",
         ),
         Index("ix_card_sync_runs_started_at", "started_at"),
     )

@@ -2,7 +2,7 @@
   "format": 1,
   "kind": "reducer",
   "name": "accept-all-registered-event-types",
-  "description": "Every registered event type (4) is accepted in one legal log: game_created at seq 1, a lobby with five seats (one leaves, two swap), a deck and commanders, the start, a turn, then life_changed, player_conceded and player_eliminated with real payloads (4.5), a commander_damage of 4 from the partner commander 2:1 to seat 1 (4.6), poison_changed, counter_changed, commander_cast, monarch_set and initiative_set with real payloads (4.7: seat 4 becomes the monarch and seat 5 holds the initiative; when seat 4 concedes and seat 5 is declared out, the active seat 1 receives both), and the 11 types whose handlers are still no-ops with an empty payload (they only advance last_seq). Update this vector when a handler story gives one of those types real behaviour.",
+  "description": "Every registered event type (4) is accepted in one legal log: game_created at seq 1, a lobby with five seats (one leaves, two swap), a deck and commanders, the start, a turn, then life_changed, player_conceded and player_eliminated with real payloads (4.5), a commander_damage of 4 from the partner commander 2:1 to seat 1 (4.6), poison_changed, counter_changed, commander_cast, monarch_set and initiative_set with real payloads (4.7: seat 4 becomes the monarch and seat 5 holds the initiative; when seat 4 concedes and seat 5 is declared out, the active seat 1 receives both), and a group_drain of 2 by seat 2 with gain (4.8: seats 1, 4 and 5 lose 2 and seat 2 gains 6), and the 10 types whose handlers are still no-ops with an empty payload (they only advance last_seq). Update this vector when a handler story gives one of those types real behaviour.",
   "game_id": "018f0000-0000-7000-8000-000000000001",
   "settings": {
     "starting_life": 30,
@@ -350,7 +350,11 @@
     {
       "event_id": "00000000-0000-4000-8000-000000000024",
       "type": "group_drain",
-      "payload": {},
+      "payload": {
+        "source_seat": 2,
+        "amount": 2,
+        "gain": true
+      },
       "actor": {
         "kind": "player",
         "player_id": "018f0000-0000-7000-8000-0000000000a1"
@@ -488,7 +492,7 @@
               "name": "Atraxa, Praetors’ Voice"
             }
           ],
-          "life": 23,
+          "life": 21,
           "poison": 0,
           "energy": 0,
           "experience": 2,
@@ -514,7 +518,7 @@
               "name": "Thrasios, Triton Hero"
             }
           ],
-          "life": 30,
+          "life": 36,
           "poison": 3,
           "energy": 0,
           "experience": 0,
@@ -536,7 +540,7 @@
               "name": ""
             }
           ],
-          "life": 30,
+          "life": 28,
           "poison": 0,
           "energy": 0,
           "experience": 0,
@@ -558,7 +562,7 @@
               "name": ""
             }
           ],
-          "life": 30,
+          "life": 28,
           "poison": 0,
           "energy": 0,
           "experience": 0,

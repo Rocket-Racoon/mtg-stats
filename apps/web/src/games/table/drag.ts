@@ -25,31 +25,41 @@ export interface SeatDropData {
   canTake: boolean;
 }
 
-export function accepts(drag: DragData | undefined, target: SeatDropData | undefined): boolean {
-  if (!drag || !target || target.eliminated) return false;
+/** The "Each opponent" zone in the middle of the table (S-6.4.7). */
+export interface GroupDropData {
+  /** The seats whose life total may be dropped here: they still have an opponent. */
+  sources: readonly number[];
+}
+
+export type DropData = SeatDropData | GroupDropData;
+
+export function accepts(drag: DragData | undefined, target: DropData | undefined): boolean {
+  if (!drag || !target) return false;
+  if ('sources' in target) return drag.type === 'life' && target.sources.includes(drag.seat);
+  if (target.eliminated) return false;
   if (drag.type === 'token') return target.canTake && target.seat !== drag.holder;
   return target.seat !== drag.seat;
 }
 
 const dragData = (data: { current?: unknown } | undefined) => data?.current as DragData;
 
-/** Only valid seats collide: under the pointer, or under the moved item for the keyboard. */
+/** Only valid targets collide: under the pointer, or under the moved item for the keyboard. */
 export const collisionDetection: CollisionDetection = (args) => {
   const droppableContainers = args.droppableContainers.filter((c) =>
-    accepts(dragData(args.active.data), c.data.current as SeatDropData),
+    accepts(dragData(args.active.data), c.data.current as DropData),
   );
   const valid = { ...args, droppableContainers };
   return args.pointerCoordinates ? pointerWithin(valid) : rectIntersection(valid);
 };
 
-/** Each arrow key jumps to the next or previous valid seat, in seat order. */
+/** Each arrow key jumps to the next or previous valid target: the seats in order, then the zone. */
 const seatCoordinates: KeyboardCoordinateGetter = (event, { currentCoordinates, context }) => {
   const forward = event.code === 'ArrowRight' || event.code === 'ArrowDown';
   if (!forward && event.code !== 'ArrowLeft' && event.code !== 'ArrowUp') return undefined;
   event.preventDefault();
   const targets = context.droppableContainers
     .getEnabled()
-    .filter((c) => accepts(dragData(context.active?.data), c.data.current as SeatDropData));
+    .filter((c) => accepts(dragData(context.active?.data), c.data.current as DropData));
   const at = targets.findIndex((c) => c.id === context.over?.id);
   const next = at < 0 && !forward ? targets.length - 1 : at + (forward ? 1 : -1);
   const target = targets[(next + targets.length) % targets.length];

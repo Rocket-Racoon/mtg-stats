@@ -10,6 +10,7 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { EndGameDialog } from '../games/results/EndGameDialog';
 import { FinalResults, PendingResults } from '../games/results/EndOfGame';
 import { DamageDialog, type DamageRequest } from '../games/table/DamageDialog';
+import { GroupDrainDialog } from '../games/table/GroupDrainDialog';
 import { damageEvent, rememberAmount, sourceKey, type Damage } from '../games/table/damage';
 import { TableAnnouncer, TableView } from '../games/table/TableView';
 import { TurnBar } from '../games/table/TurnBar';
@@ -62,6 +63,7 @@ function Table({
   const concedeFocusRef = useRef<HTMLElement | null>(null);
   const [deal, setDeal] = useState<DamageRequest | null>(null);
   const dealFocusRef = useRef<HTMLElement | null>(null);
+  const [drainSeat, setDrainSeat] = useState<number | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   // The end of the game follows what the server has stored, not an optimistic change (S-6.7.1).
   const phase = live.confirmed?.phase;
@@ -89,6 +91,13 @@ function Table({
   ) {
     setDeal(null);
   }
+  if (drainSeat !== null && !(live.state && canDealFrom(live.state, role, live.seat, drainSeat))) {
+    setDrainSeat(null);
+  }
+  const askToDrain = useCallback((source: number, opener: HTMLElement | null) => {
+    dealFocusRef.current = opener;
+    setDrainSeat(source);
+  }, []);
   const askToDeal = useCallback((request: DamageRequest, opener: HTMLElement | null) => {
     dealFocusRef.current = opener;
     setDeal(request);
@@ -166,6 +175,7 @@ function Table({
               onLifeChange={changeLife}
               onConcede={askToConcede}
               onDeal={askToDeal}
+              onDrain={askToDrain}
               onSend={send}
             />
           </div>
@@ -203,6 +213,19 @@ function Table({
           returnFocusRef={dealFocusRef}
           onCancel={() => setDeal(null)}
           onConfirm={dealDamage}
+        />
+      )}
+      {drainSeat !== null && live.state && (
+        <GroupDrainDialog
+          state={live.state}
+          source={drainSeat}
+          isMine={live.seat === drainSeat}
+          returnFocusRef={dealFocusRef}
+          onCancel={() => setDrainSeat(null)}
+          onConfirm={(event) => {
+            setDrainSeat(null);
+            send(event);
+          }}
         />
       )}
       {concedeSeat !== null && (

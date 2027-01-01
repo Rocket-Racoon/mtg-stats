@@ -315,6 +315,55 @@ button.seat-life {
   white-space: nowrap;
 }
 
+/* A drop target only. Its slot keeps its size, so the seats never move when it comes or goes. */
+.table-middle {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  position: relative;
+}
+
+.group-slot {
+  display: flex;
+  justify-content: center;
+  order: -1;
+  height: 2.75rem;
+  flex: none;
+}
+
+.group-drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 9rem;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 2px dashed var(--border);
+  border-radius: 2rem;
+  font-weight: 600;
+}
+
+.group-drop[data-drop] {
+  border-color: var(--accent);
+}
+
+.group-drop[data-drop='over'] {
+  border-style: solid;
+}
+
+.gain-total {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+
+/* Room for two lines, so that a longer preview does not move the buttons. */
+.drain-preview {
+  min-height: 3em;
+  margin: 0;
+}
+
 .damage-form {
   display: flex;
   flex-direction: column;
@@ -457,6 +506,19 @@ button.seat-life {
     flex: 1;
     min-height: 0;
     overflow: auto;
+  }
+
+  .table-middle {
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* Over the centre of the grid, which no seat layout uses. */
+  .group-slot {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
   }
 
   .table-seats {

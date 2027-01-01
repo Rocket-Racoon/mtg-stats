@@ -32,6 +32,7 @@ export function SeatPanel({
   onLifeChange,
   onConcede,
   onDeal,
+  onDrain,
   canMoveTokens,
   onSend,
 }: {
@@ -44,6 +45,8 @@ export function SeatPanel({
   onConcede?: (seat: number, opener: HTMLElement | null) => void;
   /** Given only when this device may deal damage from this seat. */
   onDeal?: (request: DamageRequest, opener: HTMLElement | null) => void;
+  /** Given only when this device may drain this seat's opponents. */
+  onDrain?: (seat: number, opener: HTMLElement | null) => void;
   /** Some seat on the table can be given the monarch and the initiative. */
   canMoveTokens: boolean;
   onSend: (event: LocalEvent) => void;
@@ -69,6 +72,12 @@ export function SeatPanel({
           },
           opener,
         ),
+    });
+  }
+  if (onDrain) {
+    menu.push({
+      label: 'Each opponent loses…',
+      onSelect: (opener) => onDrain(seat.seat, opener),
     });
   }
   if (canChange) {

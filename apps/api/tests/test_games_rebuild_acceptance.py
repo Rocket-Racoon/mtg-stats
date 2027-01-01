@@ -231,9 +231,10 @@ async def test_the_replayed_games_went_through_every_handler_the_reducer_impleme
     eliminated = await real_game(app_schema, elimination_steps())
     types = {e["type"] for e in [*played.wire, *eliminated.wire]}
     assert types >= IMPLEMENTED_TYPES
-    # Nine of S-6.1.6, three of S-6.1.3 and one of S-6.1.4. A story that adds a handler adds a
+    # Nine of S-6.1.6, three of S-6.1.3, one of S-6.1.4 and five of
+    # S-6.1.5. A story that adds a handler adds a
     # step that uses it to ``play_steps`` or ``elimination_steps`` and raises this count.
-    assert len(IMPLEMENTED_TYPES) == 13
+    assert len(IMPLEMENTED_TYPES) == 18
     state = played.state
     assert state["phase"] == "active"
     assert state["settings"]["starting_life"] == 30
@@ -265,6 +266,11 @@ async def test_the_elimination_game_reaches_one_seat_left_and_then_a_full_draw(
     assert ctx.state["no_winner"] is True  # the last seat conceded
     assert ctx.state["commander_damage"] == {"4": {"3:1": 6}}
     assert seats[4]["life"] == 24
+    assert (seats[4]["poison"], seats[4]["energy"], seats[4]["commander_cast"]) == (2, 3, [1])
+    # Seat 4 leaving passed both on; nobody holds them once the last seat concedes.
+    assert last_but_one["monarch"] == last_but_one["initiative"] == 1
+    assert ctx.state["monarch"] is None
+    assert ctx.state["initiative"] is None
 
 
 def _wipe_elimination(state: dict[str, Any]) -> None:

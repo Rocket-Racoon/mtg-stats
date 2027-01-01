@@ -1,14 +1,17 @@
 import { SOCKET_CLOSE_CODES, type LocalEvent, type Seat } from '@mtg-stats/game-core';
+import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppButton } from '../components/AppButton';
 import { goBackOrHome } from '../components/DeepLinkScreen';
 import { Lobby } from './Lobby';
+import { PersonalTable } from './PersonalTable';
 import { useLiveGame, type LiveGame } from './useLiveGame';
 
 const PHASE_TEXT = {
   lobby: 'Waiting for the host to start the game.',
-  active: 'The game has started.',
+  active: null,
   ending: 'The game is ending.',
   finished: 'This game is over.',
   abandoned: 'This game was abandoned.',
@@ -65,13 +68,22 @@ export function GameScreen({
     setRefused(!live.submit(event).ok);
   };
 
+  const playing = !over && (phase === 'active' || phase === 'ending') && live.state !== null;
+  const mySeat = seats.find(isMine)?.seat ?? null;
+
   const status = removed
     ? "You're no longer at this table."
     : (statusText(live) ?? (phase ? PHASE_TEXT[phase] : null));
 
   return (
-    <View style={styles.container} testID="game-screen">
-      <Text accessibilityLiveRegion="polite" style={styles.status} testID="game-status">
+    <SafeAreaView style={styles.container} edges={playing ? undefined : []} testID="game-screen">
+      {/* The table takes the whole screen. */}
+      <Stack.Screen options={{ headerShown: !playing }} />
+      <Text
+        accessibilityLiveRegion="polite"
+        style={status ? styles.status : null}
+        testID="game-status"
+      >
         {status}
       </Text>
       {refused || live.rejection ? (
@@ -90,13 +102,14 @@ export function GameScreen({
           send={send}
         />
       ) : null}
+      {playing && live.state ? <PersonalTable state={live.state} mySeat={mySeat} /> : null}
       <View style={styles.actions}>
         {over ? <AppButton label="Join another game" onPress={onLeave} /> : null}
         {over || phase === 'lobby' || !phase ? (
           <AppButton label="Back to app" onPress={goBackOrHome} />
         ) : null}
       </View>
-    </View>
+    </SafeAreaView>
   );
 }
 

@@ -12,9 +12,9 @@ from fastapi import FastAPI
 from app.core.db import AppSession
 from app.core.websocket import SocketTiming
 from app.games import repository
-from app.games.core import EVENT_TYPES
+from app.games.core import EVENT_TYPES, Actor
 from app.games.core.handlers import HANDLERS
-from app.games.services import read_events_since, room
+from app.games.services import Appended, append_event, read_events_since, room
 from tests.games_support import submission
 from tests.test_game_room_acceptance import (
     Table,
@@ -263,6 +263,36 @@ async def test_client_sends_only_id_type_and_payload(
     assert again == {"type": "ack", "event_id": event["event_id"], "seq": stored["seq"]}
 
 
+async def test_server_overwrites_started_at_with_its_own_time(
+    db_session: AppSession, api_app: FastAPI
+) -> None:
+    table = await make_table(db_session)
+    event = envelope(
+        table, "game_started", {"first_seat": 1, "started_at": "1999-01-01T00:00:00.000Z"}
+    )
+    async with connect(serve(api_app, db_session), table.path) as socket:
+        await join(socket, user_token(table.host_user))
+        await socket.send({"type": "submit", "event": event})
+        broadcast = await next_event(socket)
+        again = await submit(socket, event)
+    assert broadcast["payload"] == {"first_seat": 1, "started_at": broadcast["ts"]}
+    (stored,) = await read_events_since(db_session, table.game_id, broadcast["seq"] - 1)
+    assert stored.payload == broadcast["payload"]
+    game = await repository.get_game(db_session, table.game_id)
+    assert game is not None
+    assert game.state["started_at"] == broadcast["ts"]
+    assert again == {"type": "ack", "event_id": event["event_id"], "seq": broadcast["seq"]}
+    resent = await append_event(
+        db_session,
+        table.game_id,
+        event,
+        actor=Actor(kind="player", player_id=str(table.host_id)),
+    )
+    assert isinstance(resent, Appended)
+    assert resent.duplicate
+    assert not resent.body_differs
+
+
 # --- criterion 6: resent event --------------------------------------------------------------
 
 
@@ -343,6 +373,28 @@ async def test_event_committed_between_welcome_and_join_is_not_missed(
         welcome = await join(socket, user_token(table.member_user))
         missed = await next_event(socket)
     assert (welcome["last_seq"], missed["seq"]) == (3, 4)
+
+
+async def test_event_committed_during_reauth_follows_the_new_welcome(
+    db_session: AppSession, api_app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    table = await make_table(db_session)
+    real = room.get_snapshot
+    token = user_token(table.member_user)
+
+    async def snapshot_then_event(session: AppSession, game_id: UUID) -> Any:
+        before = await real(session, game_id)
+        monkeypatch.setattr(room, "get_snapshot", real)
+        await log(session, table, "settings_changed", {"starting_life": 30})
+        await session.commit()
+        return before
+
+    async with connect(serve(api_app, db_session), table.path) as socket:
+        await join(socket, token)
+        monkeypatch.setattr(room, "get_snapshot", snapshot_then_event)
+        welcome = await join(socket, token)
+        missed = await next_event(socket)
+    assert (welcome["type"], welcome["last_seq"], missed["seq"]) == ("welcome", 3, 4)
 
 
 async def test_reauth_with_a_new_role_or_seat_broadcasts_presence(

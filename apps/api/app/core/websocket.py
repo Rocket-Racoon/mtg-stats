@@ -97,8 +97,8 @@ class Authenticated:
     ``refresh_presence``, when set, is also called on every heartbeat: it returns the caller's
     current presence entry, or raises :class:`SocketRejectedError` once they may no longer be in
     the room. ``catch_up`` is called right after the connection joins the room and returns the
-    messages published between the reading of ``welcome`` and the join; broadcasts wait until
-    they are sent. ``context`` is whatever the domain's handlers need about the caller.
+    messages published since ``welcome`` was read (also after a re-authentication); broadcasts
+    wait until they are sent. ``context`` is whatever the domain's handlers need about the caller.
     """
 
     subject: Hashable
@@ -329,7 +329,11 @@ class _Session:
         fresh = await _authenticate(self.authenticate, message)
         if fresh.subject != current.subject:
             raise _Closed(CLOSE_FORBIDDEN)
-        await self.connection.send({"type": "welcome", **fresh.welcome})
+        # The new snapshot may be older than an event already delivered: replay what follows
+        # it, ahead of any further broadcast.
+        async with self.connection.exclusive() as send:
+            await send({"type": "welcome", **fresh.welcome})
+            await self._catch_up(fresh, send)
         await self._set_presence(fresh.presence)
         return fresh
 
@@ -349,10 +353,15 @@ class _Session:
         """Join, then send what was published since ``welcome``, before any broadcast."""
         async with self.connection.exclusive() as send:
             self.hub.add(self.room, self.connection)
-            if identity.catch_up is not None:
-                for message in await identity.catch_up():
-                    await send(message)
+            await self._catch_up(identity, send)
         await self.hub.announce(self.room)
+
+    async def _catch_up(
+        self, identity: Authenticated, send: Callable[[Mapping[str, Any]], Awaitable[None]]
+    ) -> None:
+        if identity.catch_up is not None:
+            for message in await identity.catch_up():
+                await send(message)
 
     async def _dispatch(
         self, identity: Authenticated, message: dict[str, Any], *, expired: bool

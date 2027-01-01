@@ -187,12 +187,32 @@ def _parse_event_id(value: Any) -> UUID | None:
     return None
 
 
+def _client_payload(event_type: object, payload: Any) -> Any:
+    """The part of a payload the client decides: the server overwrites ``started_at``."""
+    if event_type == "game_started" and isinstance(payload, dict):
+        return {key: value for key, value in payload.items() if key != "started_at"}
+    return payload
+
+
+def _server_envelope(submission: Any, *, seq: int, stamp: datetime, actor: Actor) -> Any:
+    """``submission`` with the values the server owns; a non-object is left to the reducer."""
+    if not isinstance(submission, dict):
+        return submission
+    envelope = {k: v for k, v in submission.items() if k not in _SERVER_SET_KEYS}
+    envelope.update(seq=seq, ts=format_ts(stamp), actor=actor.model_dump(mode="json"))
+    payload = envelope.get("payload")
+    if envelope.get("type") == "game_started" and isinstance(payload, dict):
+        envelope["payload"] = {**payload, "started_at": format_ts(stamp)}  # CONTRACT.md 4.3
+    return envelope
+
+
 def _same_body(stored: GameEvent, submission: Mapping[str, Any]) -> bool:
     try:
         return (
             stored.type == submission.get("type")
             and stored.on_behalf_of_seat == submission.get("on_behalf_of_seat")
-            and canonical_json(stored.payload) == canonical_json(submission.get("payload"))
+            and canonical_json(_client_payload(stored.type, stored.payload))
+            == canonical_json(_client_payload(stored.type, submission.get("payload")))
         )
     except CanonicalJsonError:
         return False
@@ -277,7 +297,8 @@ async def append_event(
 
     ``submission`` is the raw envelope as the client sent it (a ``dict`` from
     ``loads_wire``). ``actor`` is who the server authenticated; the client's ``actor``, ``seq``
-    and ``ts`` are replaced. ``now`` stamps ``ts`` (default: the current UTC time).
+    and ``ts`` are replaced. ``now`` stamps ``ts`` (default: the current UTC time), and also the
+    ``started_at`` of a ``game_started`` payload, which the server owns too (CONTRACT.md 4.3).
     ``authorize``, when given, decides under the game lock, against the same state the reducer
     will see, whether a new event may be submitted at all (a duplicate is answered without it).
 
@@ -354,10 +375,7 @@ async def append_event(
 
     seq = game.last_seq + 1
     stamp = _truncate_to_ms(now or datetime.now(UTC))
-    candidate: Any = submission
-    if isinstance(submission, dict):
-        candidate = {k: v for k, v in submission.items() if k not in _SERVER_SET_KEYS}
-        candidate.update(seq=seq, ts=format_ts(stamp), actor=actor.model_dump(mode="json"))
+    candidate = _server_envelope(submission, seq=seq, stamp=stamp, actor=actor)
     if isinstance(candidate, dict) and candidate.get("type") == "event_reverted":
         reverted = await _revert(session, game_id, candidate)
         if isinstance(reverted, Rejected):

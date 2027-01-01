@@ -60,6 +60,7 @@ Added here as they happen.
 | R37 | 2027-01-01 | `seat_joined` and `seat_left` cannot be undone; reverted events still count towards the 10-event window, reverts do not (S-6.6.2). | Seats are written outside the reducer, so reverting the event would not move the row. |
 | R38 | 2027-01-01 | A seated host may undo an event within the game window or within their own last 10 (S-6.6.2). | The host is also a player, and D2 gives each player their own last 10. |
 | R39 | 2027-01-01 | Work on Phase 1 only from now on (owner instruction): finish the web table, then cards, decks, validation and brackets, with the mobile screens alongside. | 132 Phase 1 stories were open; they will not all close today. |
+| R40 | 2027-01-01 | A `drain` whose source and target are the same seat is `invalid_payload` (S-6.4.4). | The story does not cover it, and it would change nothing. |
 
 ## Mistakes
 

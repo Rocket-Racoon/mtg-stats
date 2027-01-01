@@ -2,11 +2,23 @@
 // through the real app with a stubbed API.
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { failure, group, json, mountApp, stubWorld, type Call } from '../test/playgroups-api';
+
+// The lobby's live part has its own tests (game-lobby.test.tsx); here the socket never opens.
+class SilentWebSocket {
+  static readonly OPEN = 1;
+  send() {}
+  close() {}
+}
 
 beforeEach(() => {
   localStorage.clear();
+  vi.stubGlobal('WebSocket', SilentWebSocket);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 const created = (body: Record<string, unknown>) => ({
@@ -67,11 +79,9 @@ describe('new game form', () => {
     expect(router.state.location.pathname).toBe('/playgroups/g1/games/game-1');
     expect(posted(calls)).toEqual([{ trust_mode: 'casual', take_seat: true }]);
     expect(screen.getByText('QX7K2M')).toBeInTheDocument();
-    expect(screen.getByText('Starting life: 40')).toBeInTheDocument();
-    expect(screen.getByText('Seat 1: Ana')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open the table' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '/join/QX7K2M' })).toHaveAttribute(
       'href',
-      '/playgroups/g1/games/game-1/table',
+      '/join/QX7K2M',
     );
   });
 
@@ -88,8 +98,7 @@ describe('new game form', () => {
     await user.click(screen.getByRole('radio', { name: 'Strict' }));
     await user.click(screen.getByRole('checkbox', { name: 'Take a seat' }));
     await user.click(screen.getByRole('button', { name: 'Create game' }));
-    expect(await screen.findByText('Trust mode: Strict')).toBeInTheDocument();
-    expect(screen.getByText('No one is seated yet.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Game lobby' })).toBeInTheDocument();
     expect(posted(calls)).toEqual([
       { starting_life: 30, poison_threshold: 15, trust_mode: 'strict', take_seat: false },
     ]);
@@ -149,6 +158,8 @@ describe('new game form', () => {
   it('says so when the lobby is opened without the created game', async () => {
     world();
     mountApp('/playgroups/g1/games/game-9');
-    expect(await screen.findByText("This game's details can't be loaded yet.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("The join code can't be shown after a reload."),
+    ).toBeInTheDocument();
   });
 });

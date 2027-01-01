@@ -132,3 +132,18 @@ it('moves to the personal table when the game is running', async () => {
   expect(app.screen.getByTestId('personal-table')).toBeTruthy();
   expect(app.screen.getByLabelText('Ada, 40 life, active turn')).toBeTruthy();
 });
+
+it('sends one life_changed for my seat and shows it at once', async () => {
+  const { app, socket } = await openLobby(started(['Ada', 'Bob']));
+  for (let i = 0; i < 3; i += 1) {
+    await app.fireEvent(app.screen.getByTestId('life-control'), 'accessibilityAction', {
+      nativeEvent: { actionName: 'decrement' },
+    });
+  }
+  await app.lib.waitFor(() => expect(socket.submitted).toHaveLength(1), { timeout: 5000 });
+  expect(socket.submitted[0]).toMatchObject({
+    type: 'life_changed',
+    payload: { seat: 2, delta: -3 },
+  });
+  expect(app.screen.getByText('37')).toBeTruthy();
+});

@@ -169,6 +169,8 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   let cancelGap: (() => void) | null = null;
   /** The confirmed seq the gap timer was armed at: any progress restarts it. */
   let gapAt = 0;
+  /** A `sync` for the open gap is on its way: the replayed events must not ask again. */
+  let gapAsked = false;
   /** The `welcome` held back while the missed events are replayed, until `sync` catches up. */
   let catchUp: { welcome: Welcome; cancel: () => void } | null = null;
   /** The confirmed state cannot take a stored event: only a new snapshot repairs it. */
@@ -242,6 +244,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     }
     cancelGap?.();
     cancelGap = null;
+    gapAsked = false;
     endCatchUp();
   };
 
@@ -322,6 +325,11 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       if (stored) remove(stored);
     }
     if (catchUp !== null) return; // the replay has its own timer
+    if (future.size === 0) gapAsked = false;
+    else if (!gapAsked && authed) {
+      gapAsked = true;
+      requestSync();
+    }
     const waiting = future.size > 0 || pending.some((entry) => entry.seq !== null);
     if (!waiting || gapAt !== confirmed.last_seq) {
       cancelGap?.();
@@ -329,7 +337,6 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     }
     if (waiting && cancelGap === null) {
       gapAt = confirmed.last_seq;
-      if (future.size > 0 && authed) requestSync();
       cancelGap = setTimer(() => {
         cancelGap = null;
         reconnectLater();
@@ -372,6 +379,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     refreshNext = false;
     cancelGap?.();
     cancelGap = null;
+    gapAsked = false;
     endCatchUp();
     const behind = confirmed === null ? 0 : message.last_seq - confirmed.last_seq;
     if (snapshotReply || broken || behind <= 0 || behind > SNAPSHOT_AFTER_EVENTS) {

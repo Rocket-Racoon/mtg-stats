@@ -697,6 +697,31 @@ describe('reconnect and replay (S-6.3.6)', () => {
     expect(canon(a.snapshot.state)).toBe(canon(server.state));
   });
 
+  it('sends one sync for a gap of several events, and one more for the next gap', async () => {
+    const server = new FakeServer();
+    server.sync = 'replay';
+    const a = client(server);
+    await a.join();
+    const syncs = () => a.socket.sent.filter((m) => m.type === 'sync');
+    const lose = (count: number) => {
+      for (let i = 0; i < count; i += 1) remote(server, -1);
+      a.socket.down.length = 0;
+      remote(server, -1);
+      a.socket.deliver();
+    };
+
+    lose(10);
+
+    expect(syncs()).toHaveLength(1);
+    expect(canon(a.snapshot.state)).toBe(canon(server.state));
+
+    lose(3);
+
+    expect(syncs()).toHaveLength(2);
+    expect(a.sockets).toHaveLength(1);
+    expect(canon(a.snapshot.state)).toBe(canon(server.state));
+  });
+
   it('reconnects at once when the network is back, without waiting for the backoff', async () => {
     const a = client(new FakeServer());
     await a.join();

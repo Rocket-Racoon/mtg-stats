@@ -20,6 +20,7 @@ from app.brackets.models import (
 )
 from app.cards.models import Card, Printing
 from app.core.ids import uuid7
+from app.decks.models import Deck, DeckCard, DeckVersion
 from app.games.core import initial_state
 from app.games.models import Game
 from app.identity.models import Player, User
@@ -257,6 +258,52 @@ class DoubleFacedPrintingFactory(PrintingFactory):
             ]
         }
     )
+
+
+class DeckFactory(BaseFactory):
+    """A text deck with no version. Persist the owner first and pass ``owner_id=user.id``."""
+
+    class Meta:
+        model = Deck
+
+    id = factory.LazyFunction(uuid7)
+    owner_id = factory.LazyFunction(uuid7)
+    name = factory.Sequence(lambda n: f"Deck {n}")
+    source = "text"
+    source_url = ""
+    current_version_id = None
+    archived_at = None
+    created_at = factory.LazyFunction(lambda: datetime.now(UTC))
+    updated_at = factory.LazyFunction(lambda: datetime.now(UTC))
+
+
+class DeckVersionFactory(BaseFactory):
+    """A version without cards. Persist its deck first and pass ``deck_id=deck.id``."""
+
+    class Meta:
+        model = DeckVersion
+
+    id = factory.LazyFunction(uuid7)
+    deck_id = factory.LazyFunction(uuid7)
+    number = factory.Sequence(lambda n: n + 1)
+    used_in_game = False
+    created_at = factory.LazyFunction(lambda: datetime.now(UTC))
+
+
+class DeckCardFactory(BaseFactory):
+    """A main-board line. Persist the version and the card first; pass ``version_id`` and
+    ``oracle_id`` (and ``printing_id`` to pin a printing)."""
+
+    class Meta:
+        model = DeckCard
+
+    id = factory.LazyFunction(uuid7)
+    version_id = factory.LazyFunction(uuid7)
+    oracle_id = factory.LazyFunction(uuid4)
+    printing_id = None
+    quantity = 1
+    board = "main"
+    category = ""
 
 
 def _as_uuid(value: object) -> UUID:

@@ -494,10 +494,17 @@ describe('criterion 4: an eliminated seat takes no event, except a revert or a h
       ],
       code: 'ok',
     },
+    // S-6.1.7 (4.8): an eliminated SOURCE is seat_eliminated, before the amount rule (the second
+    // payload has a bad amount as well). An eliminated OPPONENT is not rejected: it is skipped, and
+    // untouched. The table names seat 2 only as the source; the skipped opponent has its own test
+    // below ("group_drain skips eliminated seat 2 as an opponent").
     group_drain: {
-      kind: 'pending',
-      payloads: [{ source_seat: 2, amount: 1, gain: true }],
-      code: 'ok',
+      kind: 'seat_eliminated',
+      payloads: [
+        { source_seat: 2, amount: 1, gain: true },
+        { source_seat: 2, amount: 0, gain: false },
+      ],
+      code: 'seat_eliminated',
     },
     player_conceded: { kind: 'seat_eliminated', payloads: [{ seat: 2 }], code: 'seat_eliminated' },
     player_eliminated: {
@@ -548,6 +555,14 @@ describe('criterion 4: an eliminated seat takes no event, except a revert or a h
         expect(canon(after)).toBe(canon({ ...before, last_seq: before.last_seq + 1 }));
       }
     }
+  });
+
+  it('group_drain skips eliminated seat 2 as an opponent: accepted, and seat 2 is untouched', () => {
+    const before = base();
+    const after = run(before, ev('group_drain', { source_seat: 1, amount: 1, gain: true }));
+    expect(seatOf(after, 2)).toEqual(seatOf(before, 2));
+    expect(seatOf(after, 1).life).toBe(seatOf(before, 1).life + 2);
+    expect(seatOf(after, 3).life).toBe(seatOf(before, 3).life - 1);
   });
 
   it('seat_moved with correction true may name an eliminated seat and changes only the order', () => {

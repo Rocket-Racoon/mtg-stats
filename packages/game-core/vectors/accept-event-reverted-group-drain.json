@@ -1,0 +1,322 @@
+{
+  "format": 1,
+  "kind": "reducer",
+  "name": "accept-event-reverted-group-drain",
+  "description": "Reverting a group drain that eliminated seats 2 and 3 together restores both, takes back the source's gain and returns the monarch to seat 2; seat 4, eliminated earlier, stays out at seq 8, and the later turn_passed is refolded to seat 2 (S-6.1.7 criterion 5, T-6.6.1.3).",
+  "game_id": "018f0000-0000-7000-8000-000000000001",
+  "settings": {
+    "starting_life": 40,
+    "commander_damage_threshold": 21,
+    "poison_threshold": 10,
+    "trust_mode": "casual"
+  },
+  "events": [
+    {
+      "event_id": "00000000-0000-4000-8000-000000000001",
+      "type": "game_created",
+      "payload": {
+        "settings": {
+          "starting_life": 40,
+          "commander_damage_threshold": 21,
+          "poison_threshold": 10,
+          "trust_mode": "casual"
+        }
+      },
+      "actor": {
+        "kind": "player",
+        "player_id": "018f0000-0000-7000-8000-0000000000a1"
+      },
+      "on_behalf_of_seat": null,
+      "v": 1
+    },
+    {
+      "event_id": "00000000-0000-4000-8000-000000000002",
+      "type": "seat_joined",
+      "payload": {
+        "seat": 1,
+        "player_id": null,
+        "name": "P1"
+      },
+      "actor": {
+        "kind": "player",
+        "player_id": "018f0000-0000-7000-8000-0000000000a1"
+      },
+      "on_behalf_of_seat": null,
+      "v": 1
+    },
+    {
+      "event_id": "00000000-0000-4000-8000-000000000003",
+      "type": "seat_joined",
+      "payload": {
+        "seat": 2,
+        "player_id": null,
+        "name": "P2"
+      },
+      "actor": {
+        "kind": "player",
+        "player_id": "018f0000-0000-7000-8000-0000000000a1"
+      },
+      "on_behalf_of_seat": null,
+      "v": 1
+    },
+    {
+      "event_id": "00000000-0000-4000-8000-000000000004",
+      "type": "seat_joined",
+      "payload": {
+        "seat": 3,
+        "player_id": null,
+        "name": "P3"
+      },
+      "actor": {
+        "kind": "player",
+        "player_id": "018f0000-0000-7000-8000-0000000000a1"
+      },
+      "on_behalf_of_seat": null,
+      "v": 1
+    },
+    {
+      "event_id": "00000000-0000-4000-8000-000000000005",
+      "type": "seat_joined",
+      "payload": {
+        "seat": 4,
+        "player_id": null,
+        "name": "P4"
+      },
+      "actor": {
+        "kind": "player",
+        "player_id": "018f0000-0000-7000-8000-0000000000a1"
+      },
+      "on_behalf_of_seat": null,
+      "v": 1
+    },
+    {
+      "event_id": "00000000-0000-4000-8000-000000000006",
+      "type": "game_started",
+      "payload": {
+        "first_seat": 1,
+        "started_at": "2026-11-21T12:00:00.000Z"
+      },
+      "actor": {
+        "kind": "player",
+        "player_id": "018f0000-0000-7000-8000-0000000000a1"
+      },
+      "on_behalf_of_seat": null,
+      "v": 1
+    },
+    {
+      "event_id": "00000000-0000-4000-8000-000000000007",
+      "type": "monarch_set",
+      "payload": {
+        "seat": 2
+      },
+      "actor": {
+        "kind": "player",
+        "player_id": "018f0000-0000-7000-8000-0000000000a1"
+      },
+      "on_behalf_of_seat": null,
+      "v": 1
+    },
+    {
+      "event_id": "00000000-0000-4000-8000-000000000008",
+      "type": "life_changed",
+      "payload": {
+        "seat": 4,
+        "delta": -40
+      },
+      "actor": {
+        "kind": "player",
+        "player_id": "018f0000-0000-7000-8000-0000000000a1"
+      },
+      "on_behalf_of_seat": null,
+      "v": 1
+    },
+    {
+      "event_id": "00000000-0000-4000-8000-000000000009",
+      "type": "life_changed",
+      "payload": {
+        "seat": 2,
+        "delta": -38
+      },
+      "actor": {
+        "kind": "player",
+        "player_id": "018f0000-0000-7000-8000-0000000000a1"
+      },
+      "on_behalf_of_seat": null,
+      "v": 1
+    },
+    {
+      "event_id": "00000000-0000-4000-8000-000000000010",
+      "type": "life_changed",
+      "payload": {
+        "seat": 3,
+        "delta": -38
+      },
+      "actor": {
+        "kind": "player",
+        "player_id": "018f0000-0000-7000-8000-0000000000a1"
+      },
+      "on_behalf_of_seat": null,
+      "v": 1
+    },
+    {
+      "event_id": "00000000-0000-4000-8000-000000000011",
+      "type": "group_drain",
+      "payload": {
+        "source_seat": 1,
+        "amount": 3,
+        "gain": true
+      },
+      "actor": {
+        "kind": "player",
+        "player_id": "018f0000-0000-7000-8000-0000000000a1"
+      },
+      "on_behalf_of_seat": null,
+      "v": 1
+    },
+    {
+      "event_id": "00000000-0000-4000-8000-000000000012",
+      "type": "turn_passed",
+      "payload": {},
+      "actor": {
+        "kind": "player",
+        "player_id": "018f0000-0000-7000-8000-0000000000a1"
+      },
+      "on_behalf_of_seat": null,
+      "v": 1
+    },
+    {
+      "event_id": "00000000-0000-4000-8000-000000000013",
+      "type": "event_reverted",
+      "payload": {
+        "target_seq": 11
+      },
+      "actor": {
+        "kind": "player",
+        "player_id": "018f0000-0000-7000-8000-0000000000a1"
+      },
+      "on_behalf_of_seat": null,
+      "v": 1
+    }
+  ],
+  "expect": {
+    "state": {
+      "v": 1,
+      "game_id": "018f0000-0000-7000-8000-000000000001",
+      "phase": "active",
+      "resume_phase": null,
+      "settings": {
+        "starting_life": 40,
+        "commander_damage_threshold": 21,
+        "poison_threshold": 10,
+        "trust_mode": "casual"
+      },
+      "control_mode": "own_seat",
+      "seats": [
+        {
+          "seat": 1,
+          "player_id": null,
+          "name": "P1",
+          "deck_version_id": null,
+          "commanders": [
+            {
+              "card_id": null,
+              "name": ""
+            }
+          ],
+          "life": 40,
+          "poison": 0,
+          "energy": 0,
+          "experience": 0,
+          "commander_cast": [0],
+          "elimination_reason": null,
+          "eliminated_by": null,
+          "eliminated_at_seq": null,
+          "eliminated_round": null,
+          "elimination_cause": null
+        },
+        {
+          "seat": 2,
+          "player_id": null,
+          "name": "P2",
+          "deck_version_id": null,
+          "commanders": [
+            {
+              "card_id": null,
+              "name": ""
+            }
+          ],
+          "life": 2,
+          "poison": 0,
+          "energy": 0,
+          "experience": 0,
+          "commander_cast": [0],
+          "elimination_reason": null,
+          "eliminated_by": null,
+          "eliminated_at_seq": null,
+          "eliminated_round": null,
+          "elimination_cause": null
+        },
+        {
+          "seat": 3,
+          "player_id": null,
+          "name": "P3",
+          "deck_version_id": null,
+          "commanders": [
+            {
+              "card_id": null,
+              "name": ""
+            }
+          ],
+          "life": 2,
+          "poison": 0,
+          "energy": 0,
+          "experience": 0,
+          "commander_cast": [0],
+          "elimination_reason": null,
+          "eliminated_by": null,
+          "eliminated_at_seq": null,
+          "eliminated_round": null,
+          "elimination_cause": null
+        },
+        {
+          "seat": 4,
+          "player_id": null,
+          "name": "P4",
+          "deck_version_id": null,
+          "commanders": [
+            {
+              "card_id": null,
+              "name": ""
+            }
+          ],
+          "life": 0,
+          "poison": 0,
+          "energy": 0,
+          "experience": 0,
+          "commander_cast": [0],
+          "elimination_reason": "life",
+          "eliminated_by": null,
+          "eliminated_at_seq": 8,
+          "eliminated_round": 1,
+          "elimination_cause": null
+        }
+      ],
+      "order": [1, 2, 3, 4],
+      "active_seat": 2,
+      "first_seat": 1,
+      "turn": 2,
+      "round": 1,
+      "monarch": 2,
+      "initiative": null,
+      "commander_damage": {},
+      "no_winner": false,
+      "winner_seat": null,
+      "win_condition": null,
+      "win_condition_note": "",
+      "started_at": "2026-11-21T12:00:00.000Z",
+      "voided": [],
+      "reverted": [11],
+      "last_seq": 13
+    }
+  }
+}

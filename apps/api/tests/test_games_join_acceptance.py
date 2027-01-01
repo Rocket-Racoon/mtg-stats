@@ -394,3 +394,62 @@ async def test_leaving_the_lobby_over_the_socket_frees_the_seat_row(
     back = await post_join(client, table.code, headers=bearer(token))
     assert back.json()["seat"] == 2
     assert [s.seat for s in await seats_of(db_session, table.game_id)] == [1, 2]
+
+
+@pytest.mark.parametrize("code", ["AB\u0000CDE", "\u0000", "", "ABCDEFG", "ABC DE", "222222"])
+async def test_text_that_opens_no_game_is_an_invalid_code(
+    client: httpx.AsyncClient, db_session: AppSession, code: str
+) -> None:
+    await make_table(db_session, client)
+
+    response = await post_join(client, code, name="Bo")
+
+    assert response.status_code == 404, response.text
+    assert error_code(response) == "invalid_code"
+
+
+async def test_a_code_with_a_nul_counts_as_a_failed_attempt(
+    api_app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    async with client_from(api_app, "203.0.113.8") as guesser:
+        for _ in range(10):
+            assert (await post_join(guesser, "AB\u0000CDE", name="Bo")).status_code == 404
+
+        assert (await post_join(guesser, "AB\u0000CDE", name="Bo")).status_code == 429
+
+
+async def test_leaving_and_rejoining_cannot_create_guests_without_limit(
+    api_app: FastAPI, client: httpx.AsyncClient, db_session: AppSession
+) -> None:
+    table = await make_table(db_session, client)
+    async with client_from(api_app, "203.0.113.9") as wifi:
+        for number in range(20):  # a full pod of 7 guests, and then some
+            response = await post_join(wifi, table.code, name=f"Guest {number}")
+            assert response.status_code == 200, response.text
+            token = response.json()["guest_token"]
+            left = await games_services.append_event(
+                db_session,
+                table.game_id,
+                {
+                    "event_id": str(uuid4()),
+                    "game_id": str(table.game_id),
+                    "type": "seat_left",
+                    "payload": {"seat": 2},
+                    "on_behalf_of_seat": None,
+                    "v": 1,
+                },
+                actor=games_services.Actor(kind="system", player_id=None),
+            )
+            assert isinstance(left, games_services.Appended), left
+            await repository.remove_seat(db_session, table.game_id, 2)
+            await db_session.commit()
+
+        blocked = await post_join(wifi, table.code, name="One too many")
+        rejoined = await post_join(wifi, table.code, headers=bearer(token))
+
+    assert blocked.status_code == 429, blocked.text
+    assert error_code(blocked) == "rate_limited"
+    assert 60 < int(blocked.headers["Retry-After"]) <= 3600
+    assert rejoined.status_code == 200, rejoined.text
+    guests = await identity_services.list_guest_players(db_session, table.playgroup_id)
+    assert len(guests) == 20

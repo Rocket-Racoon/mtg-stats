@@ -5,6 +5,8 @@ player of the game's playgroup and a game-scoped token (S-2.3.2). Taking a seat 
 ``seat_joined``, writes the ``game_seats`` row in the same transaction, and publishes the event to
 the room after commit. Nothing here commits.
 
+**New guests** are limited per address too, counting every attempt that reaches guest creation.
+
 **Failed attempts** are codes that open no game. Each request is counted before the lookup (so
 concurrent guesses cannot slip past the limit) and the count is given back once the code is found.
 
@@ -27,8 +29,8 @@ from app.core.errors import ConflictError, DomainError, NotFoundError, RateLimit
 from app.games import repository
 from app.games.core import SCHEMA_VERSION, Actor
 from app.games.core.contract import MAX_SEATS
-from app.games.models import OPEN_STATUSES, Game, GameSeat
-from app.games.services.create import GameStatus
+from app.games.models import OPEN_STATUSES, SHORT_CODE_LENGTH, Game, GameSeat
+from app.games.services.create import SHORT_CODE_ALPHABET, GameStatus
 from app.games.services.events import Rejected, append_event
 from app.games.services.guest_access import GameActor, authenticate_game_token, issue_guest_token
 from app.games.services.submit import event_message
@@ -86,7 +88,11 @@ async def _find_by_code(session: AsyncSession, code: str, client_ip: str) -> Gam
     if isinstance(outcome, rate_limit.Blocked):
         raise RateLimitedError(retry_after=outcome.retry_after)
     normalized = code.strip().upper()
-    game = await repository.find_open_by_code(session, normalized) if normalized else None
+    # Anything else is no code at all, and may hold what the database rejects (U+0000).
+    well_formed = len(normalized) == SHORT_CODE_LENGTH and set(normalized) <= set(
+        SHORT_CODE_ALPHABET
+    )
+    game = await repository.find_open_by_code(session, normalized) if well_formed else None
     if game is None:
         raise InvalidJoinCodeError
     if outcome.counted:
@@ -183,8 +189,22 @@ async def _join_as_player(session: AsyncSession, game: Game, actor: GameActor) -
     return await _take_seat(session, game.id, player.id, player.display_name, non_member=non_member)
 
 
-async def _join_as_new_guest(session: AsyncSession, game: Game, display_name: str) -> Joined:
+async def _limit_new_guests(client_ip: str) -> None:
+    """Count one attempt to create a guest; leaving and rejoining cannot create them endlessly."""
+    settings = get_settings()
+    outcome = await rate_limit.acquire(
+        [(rate_limit.key("join", "guest", "ip", client_ip), settings.join_max_guests_per_ip)],
+        window_seconds=settings.join_guest_window_seconds,
+    )
+    if isinstance(outcome, rate_limit.Blocked):
+        raise RateLimitedError(retry_after=outcome.retry_after)
+
+
+async def _join_as_new_guest(
+    session: AsyncSession, game: Game, display_name: str, client_ip: str
+) -> Joined:
     _free_seat(game)  # refuse before creating a player; checked again under the lock
+    await _limit_new_guests(client_ip)
     guest = await playgroup_services.add_guest_by_code(
         session,
         game.playgroup_id,
@@ -222,7 +242,7 @@ async def join_by_code(
     guest. Joining again returns the seat already taken, also once the game has started.
 
     Raises:
-        RateLimitedError: too many failed codes from this address (429).
+        RateLimitedError: too many failed codes, or new guests, from this address (429).
         InvalidJoinCodeError: no lobby or running game has the code (404 ``invalid_code``).
         InvalidTokenError: the token is invalid or expired (401).
         PermissionDeniedError: a guest token of another game (403).
@@ -237,4 +257,4 @@ async def join_by_code(
         return await _join_as_player(session, game, actor)
     if display_name is None:
         raise DisplayNameRequiredError
-    return await _join_as_new_guest(session, game, display_name)
+    return await _join_as_new_guest(session, game, display_name, client_ip)

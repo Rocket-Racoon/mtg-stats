@@ -90,6 +90,10 @@ class Settings(BaseSettings):
     join_failed_window_seconds: int = Field(
         default=60, ge=1, validation_alias="JOIN_FAILED_WINDOW_SECONDS"
     )
+    join_max_guests_per_ip: int = Field(default=20, ge=7, validation_alias="JOIN_MAX_GUESTS_PER_IP")
+    join_guest_window_seconds: int = Field(
+        default=3600, ge=1, validation_alias="JOIN_GUEST_WINDOW_SECONDS"
+    )
     rate_limit_window_seconds: int = Field(
         default=900, ge=1, validation_alias="RATE_LIMIT_WINDOW_SECONDS"
     )

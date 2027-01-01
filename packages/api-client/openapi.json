@@ -2457,7 +2457,7 @@
     },
     "/api/v1/games/join": {
       "post": {
-        "description": "Take the next free seat of the game with this code.\n\nWith a user access token the caller is seated under their own account (member of the\nplaygroup or not). Without a token, `display_name` creates a guest player and the response\ncarries its game-scoped `guest_token`. Sending that token again returns the same seat.\n\nErrors: 404 `invalid_code`; 409 `spectate_only` (`details.reason` is `table_full` or\n`game_started`) or `player_name_taken`; 422 `display_name_required` or a bad name; 429\n`rate_limited` after 10 failed codes from one IP in a minute.",
+        "description": "Take the next free seat of the game with this code.\n\nWith a user access token the caller is seated under their own account (member of the\nplaygroup or not). Without a token, `display_name` creates a guest player and the response\ncarries its game-scoped `guest_token`. Sending that token again returns the same seat.\n\nErrors: 404 `invalid_code`; 409 `spectate_only` (`details.reason` is `table_full` or\n`game_started`) or `player_name_taken`; 422 `display_name_required` or a bad name; 429\n`rate_limited` after 10 failed codes from one IP in a minute, or 20 new guests in an hour.",
         "operationId": "games_join_game",
         "requestBody": {
           "content": {

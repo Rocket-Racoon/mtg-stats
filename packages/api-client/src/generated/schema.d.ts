@@ -206,7 +206,7 @@ export interface paths {
          *
          *     Errors: 404 `invalid_code`; 409 `spectate_only` (`details.reason` is `table_full` or
          *     `game_started`) or `player_name_taken`; 422 `display_name_required` or a bad name; 429
-         *     `rate_limited` after 10 failed codes from one IP in a minute.
+         *     `rate_limited` after 10 failed codes from one IP in a minute, or 20 new guests in an hour.
          */
         post: operations["games_join_game"];
         delete?: never;

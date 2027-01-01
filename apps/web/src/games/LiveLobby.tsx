@@ -1,10 +1,12 @@
 import { SOCKET_CLOSE_CODES } from '@mtg-stats/game-core';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { useLiveGame, type LiveGame } from './useLiveGame';
 
 const PHASE_TEXT = {
   lobby: 'Waiting for the host to start the game.',
-  active: "The game has started. The game table isn't available on the web yet.",
+  active: 'The game has started.',
   ending: 'The game is ending.',
   finished: 'This game is over.',
   abandoned: 'This game was abandoned.',
@@ -25,13 +27,20 @@ function statusText(live: LiveGame): string | null {
 export function LiveLobby({
   gameId,
   guestToken,
+  code,
   onLeave,
+  onRemoveSeat,
 }: {
   gameId: string;
   guestToken?: string | undefined;
+  /** The short code, so the table can lead back here. */
+  code: string;
   /** Offered once this game can no longer be played. */
   onLeave: () => void;
+  /** Given for a guest seat: forgets it on this device. */
+  onRemoveSeat?: (() => void) | undefined;
 }) {
+  const [confirming, setConfirming] = useState(false);
   const live = useLiveGame(gameId, guestToken);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -57,6 +66,37 @@ export function LiveLobby({
             </li>
           ))}
         </ul>
+      ) : null}
+      {!over && (phase === 'active' || phase === 'ending') ? (
+        <p>
+          <Link to={`/games/${gameId}/table${guestToken ? '?as=guest' : ''}`} state={{ code }}>
+            Open the table
+          </Link>
+        </p>
+      ) : null}
+      {onRemoveSeat ? (
+        <p>
+          <button
+            type="button"
+            onClick={() => {
+              setConfirming(true);
+            }}
+          >
+            Not you? Remove this seat from this device
+          </button>
+        </p>
+      ) : null}
+      {confirming && onRemoveSeat ? (
+        <ConfirmDialog
+          title="Remove this seat?"
+          confirmLabel="Remove seat"
+          onConfirm={onRemoveSeat}
+          onCancel={() => {
+            setConfirming(false);
+          }}
+        >
+          <p>This device can&apos;t get back to the seat afterwards. The seat stays in the game.</p>
+        </ConfirmDialog>
       ) : null}
       {over ? (
         <button type="button" onClick={onLeave}>

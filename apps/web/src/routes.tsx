@@ -42,7 +42,8 @@ export const routes: RouteObject[] = [
           { path: '/join/*', element: <JoinGamePage /> },
         ],
       },
-      // The live table (S-6.4.1) has its own full-window shell, behind the same guard.
+      // The live table (S-6.4.1) has its own full-window shell, behind the same guard. The route
+      // without a playgroup is for joiners by code (S-6.2.2), guests included.
       {
         element: <TableLayout />,
         children: [
@@ -54,6 +55,10 @@ export const routes: RouteObject[] = [
                 element: <GameTablePage />,
               },
             ],
+          },
+          {
+            element: <RequireSession allowGuestSeat />,
+            children: [{ path: '/games/:gameId/table', element: <GameTablePage /> }],
           },
         ],
       },

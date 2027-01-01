@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ApiError, useJoinGame, type JoinedGame } from '@mtg-stats/api-client';
 import { errorMessage } from '../errors/message';
-import { useGuestSeats } from '../games/guest-seats';
+import { isUnexpired, useGuestSeats } from '../games/guest-seats';
 import { LiveLobby } from '../games/LiveLobby';
 import { tooManyAttemptsMessage } from '../session/rate-limit';
 import { useSession } from '../session/session';
@@ -55,11 +55,13 @@ function JoinForm({
   asGuest,
   restoring,
   onJoined,
+  onUseGuestSeat,
 }: {
   initialCode: string;
   asGuest: boolean;
   restoring: boolean;
   onJoined: (code: string, joined: JoinedGame) => void;
+  onUseGuestSeat: (code: string) => void;
 }) {
   const join = useJoinGame();
   const [code, setCode] = useState(initialCode);
@@ -67,6 +69,9 @@ function JoinForm({
   const [errors, setErrors] = useState<FormErrors>({});
   const codeRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  /** This device's guest seat for the typed code. */
+  const savedSeat = useGuestSeats((s) => s.seats[normalizeCode(code)]);
+  const hasSavedSeat = savedSeat !== undefined && isUnexpired(savedSeat);
 
   const show = (found: FormErrors) => {
     setErrors(found);
@@ -79,6 +84,11 @@ function JoinForm({
     // While the session restores, a user would be joined as a guest.
     if (join.isPending || restoring) return;
     const wanted = normalizeCode(code);
+    // Joining again would need a new name and take a second seat.
+    if (asGuest && hasSavedSeat) {
+      onUseGuestSeat(wanted);
+      return;
+    }
     const found: FormErrors = {
       code: requireValue('Game code', wanted),
       name: asGuest ? validateDisplayName(name) : null,
@@ -138,6 +148,22 @@ function JoinForm({
             {errors.name}
           </p>
         ) : null}
+        {!asGuest && hasSavedSeat ? (
+          <div>
+            <p>
+              This device has a guest seat in this game. Joining takes a second seat under your
+              account.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                onUseGuestSeat(normalizeCode(code));
+              }}
+            >
+              Continue as guest
+            </button>
+          </div>
+        ) : null}
         {restoring ? <p role="status">Restoring your session…</p> : null}
         <button type="submit" disabled={join.isPending || restoring}>
           {join.isPending ? 'Joining…' : asGuest ? 'Join as guest' : 'Join game'}
@@ -177,14 +203,21 @@ export function JoinGamePage() {
     document.title = 'Join · MTG Stats';
   }, []);
 
+  /** The code a signed-in user chose to keep playing as this device's guest. */
+  const [guestChoice, setGuestChoice] = useState<string | null>(null);
+
   const signedIn = status === 'signed_in';
-  const seat = signedIn
-    ? userSeat?.code === code
+  const asGuest = status === 'signed_out' || (signedIn && guestChoice === code);
+  const seat = asGuest
+    ? guestSeat
+    : signedIn && userSeat?.code === code
       ? { gameId: userSeat.gameId, token: undefined }
-      : null
-    : status === 'signed_out'
-      ? guestSeat
       : null;
+
+  const openGuestSeat = (wanted: string) => {
+    setGuestChoice(wanted);
+    void navigate(`/join/${encodeURIComponent(wanted)}`, { replace: true });
+  };
 
   const onJoined = (joinedCode: string, joined: JoinedGame) => {
     if (joined.guest_token) {
@@ -202,6 +235,7 @@ export function JoinGamePage() {
   const leave = () => {
     forgetSeat(code);
     setUserSeat(null);
+    setGuestChoice(null);
     void navigate('/join');
   };
 
@@ -209,7 +243,14 @@ export function JoinGamePage() {
     <section aria-labelledby="page-title" className="auth-page">
       <h2 id="page-title">Join</h2>
       {seat ? (
-        <LiveLobby key={seat.gameId} gameId={seat.gameId} guestToken={seat.token} onLeave={leave} />
+        <LiveLobby
+          key={seat.gameId}
+          gameId={seat.gameId}
+          guestToken={seat.token}
+          code={code}
+          onLeave={leave}
+          onRemoveSeat={seat.token ? leave : undefined}
+        />
       ) : (
         <JoinForm
           key={code}
@@ -217,6 +258,7 @@ export function JoinGamePage() {
           asGuest={!signedIn}
           restoring={status === 'restoring'}
           onJoined={onJoined}
+          onUseGuestSeat={openGuestSeat}
         />
       )}
       {signedIn ? (

@@ -120,14 +120,12 @@ function mount(path: string) {
 const codeField = () => screen.getByRole('textbox', { name: 'Game code' });
 const nameField = () => screen.getByRole('textbox', { name: 'Display name' });
 
-async function connect() {
+async function connect(state: GameState = lobby) {
   // The socket is opened in an effect, which may run after the lobby is first painted.
   await waitFor(() => expect(FakeWebSocket.instances).not.toHaveLength(0));
   const socket = FakeWebSocket.instances.at(-1)!;
   await act(async () => socket.open());
-  act(() =>
-    socket.receive({ type: 'welcome', role: 'player', seat: 2, state: lobby, last_seq: 2 }),
-  );
+  act(() => socket.receive({ type: 'welcome', role: 'player', seat: 2, state, last_seq: 2 }));
   return socket;
 }
 
@@ -270,5 +268,124 @@ describe('refusals', () => {
     await user.type(nameField(), 'Gus');
     await user.click(screen.getByRole('button', { name: 'Join as guest' }));
     expect(await screen.findByText(/too many/i)).toHaveAttribute('role', 'alert');
+  });
+});
+
+const active: GameState = {
+  ...lobby,
+  settings: { ...lobby.settings, trust_mode: 'strict' },
+  phase: 'active',
+  active_seat: 1,
+  first_seat: 1,
+  turn: 1,
+  round: 1,
+};
+
+function saveGuestSeat() {
+  useGuestSeats.getState().save('ABC234', {
+    gameId: GAME,
+    token: 'guest-token',
+    expiresAt: guestJoined.guest_token_expires_at,
+  });
+}
+
+/** From the lobby of a running game to the table, whose socket is the second one. */
+async function openTable(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('link', { name: 'Open the table' }));
+  await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+  return connect(active);
+}
+
+/** Strict mode: only the player's own seat can be changed. */
+function expectOwnSeatControlsOnly() {
+  expect(screen.getByRole('button', { name: 'Add 1 life to Gus' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Add 1 life to Host' })).toBeDisabled();
+}
+
+describe('active game', () => {
+  it('a signed-out guest opens the table with their token and seat', async () => {
+    const user = userEvent.setup();
+    saveGuestSeat();
+    const { router } = mount('/join/ABC234');
+    await connect(active);
+
+    const socket = await openTable(user);
+
+    expect(router.state.location.pathname).toBe(`/games/${GAME}/table`);
+    expect(socket.sent[0]).toEqual({ type: 'auth', token: 'guest-token' });
+    expectOwnSeatControlsOnly();
+    expect(screen.getByRole('link', { name: 'Back to the lobby' })).toHaveAttribute(
+      'href',
+      '/join/ABC234',
+    );
+  });
+
+  it('a signed-in joiner opens the table with their session', async () => {
+    const user = userEvent.setup();
+    useSessionStore.getState().signIn('access-1');
+    respond(200, { ...joined, status: 'active', already_seated: true });
+    const { router } = mount('/join/ABC234');
+    await user.click(screen.getByRole('button', { name: 'Join game' }));
+    await screen.findByRole('heading', { name: 'Game lobby' });
+    await connect(active);
+
+    const socket = await openTable(user);
+
+    expect(router.state.location.pathname).toBe(`/games/${GAME}/table`);
+    expect(socket.sent[0]).toEqual({ type: 'auth', token: 'access-1' });
+    expectOwnSeatControlsOnly();
+  });
+
+  it('sends a signed-out visitor without a seat in the game to sign in', () => {
+    const { router } = mount(`/games/${GAME}/table`);
+    expect(router.state.location.pathname).toBe('/sign-in');
+    expect(FakeWebSocket.instances).toHaveLength(0);
+  });
+});
+
+describe('saved guest seat', () => {
+  it('opens it from the code form without joining again', async () => {
+    const user = userEvent.setup();
+    saveGuestSeat();
+    const { router } = mount('/join');
+
+    await user.type(codeField(), 'abc234{Enter}');
+
+    expect(router.state.location.pathname).toBe('/join/ABC234');
+    const socket = await connect();
+    expect(socket.sent[0]).toEqual({ type: 'auth', token: 'guest-token' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('is removed from the device only after confirming', async () => {
+    const user = userEvent.setup();
+    saveGuestSeat();
+    const { router } = mount('/join/ABC234');
+    await connect();
+    const remove = () =>
+      screen.getByRole('button', { name: 'Not you? Remove this seat from this device' });
+
+    await user.click(remove());
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(useGuestSeats.getState().seats).toHaveProperty('ABC234');
+
+    await user.click(remove());
+    await user.click(screen.getByRole('button', { name: 'Remove seat' }));
+    expect(useGuestSeats.getState().seats).toEqual({});
+    expect(router.state.location.pathname).toBe('/join');
+    expect(nameField()).toBeInTheDocument();
+  });
+
+  it('is offered to a signed-in user, who can continue as the guest', async () => {
+    const user = userEvent.setup();
+    useSessionStore.getState().signIn('access-1');
+    saveGuestSeat();
+    mount('/join/ABC234');
+
+    await user.click(screen.getByRole('button', { name: 'Continue as guest' }));
+
+    const socket = await connect();
+    expect(socket.sent[0]).toEqual({ type: 'auth', token: 'guest-token' });
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

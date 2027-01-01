@@ -44,6 +44,18 @@ const safeStorage: StateStorage = {
   },
 };
 
+export function isUnexpired(seat: GuestSeat): boolean {
+  return Date.parse(seat.expiresAt) > Date.now();
+}
+
+/** The unexpired seat of this device in the game, if any. */
+export function findGuestSeat(
+  seats: Record<string, GuestSeat>,
+  gameId: string | undefined,
+): [code: string, seat: GuestSeat] | undefined {
+  return Object.entries(seats).find(([, seat]) => seat.gameId === gameId && isUnexpired(seat));
+}
+
 /** Only well-formed, unexpired entries: stored JSON is never trusted. */
 function usable(stored: unknown): Record<string, GuestSeat> {
   if (typeof stored !== 'object' || stored === null) return {};

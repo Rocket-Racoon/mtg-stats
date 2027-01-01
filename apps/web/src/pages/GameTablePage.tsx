@@ -1,9 +1,11 @@
 import type { GameState } from '@mtg-stats/game-core';
 import { useCallback, useEffect } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { TableAnnouncer, TableView } from '../games/table/TableView';
 import { seatName } from '../games/table/seat-info';
+import { findGuestSeat, useGuestSeats } from '../games/guest-seats';
 import { useLiveGame, type LiveGame } from '../games/useLiveGame';
+import { useSession } from '../session/session';
 import { useToastStore } from '../ui/toasts';
 
 const showRefused = () => useToastStore.getState().push('error', 'A change was not accepted.');
@@ -28,8 +30,16 @@ function connectionText({ status, closeCode, state }: LiveGame): string {
   return state ? 'Connection lost. Reconnecting…' : 'Connecting to the game…';
 }
 
-function Table({ playgroupId, gameId }: { playgroupId: string; gameId: string }) {
-  const live = useLiveGame(gameId);
+function Table({
+  gameId,
+  guestToken,
+  back,
+}: {
+  gameId: string;
+  guestToken: string | undefined;
+  back: { to: string; label: string };
+}) {
+  const live = useLiveGame(gameId, guestToken);
   const { submit, rejection, dismissRejection } = live;
   const changeLife = useCallback(
     (seat: number, delta: number) => {
@@ -48,7 +58,7 @@ function Table({ playgroupId, gameId }: { playgroupId: string; gameId: string })
         <h2 id="page-title">Game table</h2>
         {live.state && <p>{phaseText(live.state)}</p>}
         <p role="status">{connectionText(live)}</p>
-        <Link to={`/playgroups/${playgroupId}/games/${gameId}`}>Back to the lobby</Link>
+        <Link to={back.to}>{back.label}</Link>
       </div>
       {live.state && (
         <TableView
@@ -63,14 +73,30 @@ function Table({ playgroupId, gameId }: { playgroupId: string; gameId: string })
   );
 }
 
-/** `/playgroups/:playgroupId/games/:gameId/table`: the live virtual table (S-6.4.1). */
+/**
+ * The live virtual table (S-6.4.1), at `/playgroups/:playgroupId/games/:gameId/table` and, for
+ * joiners by code who may have no access to the playgroup, at `/games/:gameId/table` (S-6.2.2).
+ * The second one uses this device's guest token when signed out, or with `?as=guest`.
+ */
 export function GameTablePage() {
-  const { playgroupId = '', gameId = '' } = useParams();
+  const { playgroupId, gameId = '' } = useParams();
+  const { status } = useSession();
+  const [params] = useSearchParams();
+  const state = useLocation().state as { code?: unknown } | null;
+  const found = useGuestSeats((s) => findGuestSeat(s.seats, gameId)?.[1]);
+  const guestCode = useGuestSeats((s) => findGuestSeat(s.seats, gameId)?.[0]);
+  const asGuest = !playgroupId && (status === 'signed_out' || params.get('as') === 'guest');
+  const guestToken = asGuest ? found?.token : undefined;
 
   useEffect(() => {
     document.title = 'Game table · MTG Stats';
   }, []);
 
+  const code = typeof state?.code === 'string' ? state.code : guestCode;
+  const back = playgroupId
+    ? { to: `/playgroups/${playgroupId}/games/${gameId}`, label: 'Back to the lobby' }
+    : { to: code ? `/join/${encodeURIComponent(code)}` : '/join', label: 'Back to the lobby' };
+
   // Keyed, so nothing (the announcer included) carries over to another game.
-  return <Table key={gameId} playgroupId={playgroupId} gameId={gameId} />;
+  return <Table key={gameId} gameId={gameId} guestToken={guestToken} back={back} />;
 }

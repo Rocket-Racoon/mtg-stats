@@ -114,8 +114,25 @@ class Authenticated:
 Authenticator = Callable[[str], Awaitable[Authenticated]]
 """Checks a token for one room; raises :class:`SocketRejectedError`."""
 
-MessageHandler = Callable[[Authenticated, dict[str, Any]], Awaitable[Mapping[str, Any] | None]]
-"""Handles one message of an authenticated, unexpired client; the return value is sent back."""
+
+@dataclass(frozen=True)
+class Stream:
+    """A reply of several messages.
+
+    ``read`` runs once broadcasts to the connection are held back, and they stay held until the
+    messages are sent: whatever is published meanwhile arrives after them.
+    """
+
+    read: Callable[[], Awaitable[Sequence[Mapping[str, Any]]]]
+
+
+MessageHandler = Callable[
+    [Authenticated, dict[str, Any]], Awaitable[Mapping[str, Any] | Stream | None]
+]
+"""Handles one message of an authenticated, unexpired client; the return value is sent back.
+
+The handler, or its :class:`Stream`, may raise :class:`SocketRejectedError` to close the socket.
+"""
 
 
 class Connection:
@@ -373,9 +390,16 @@ class _Session:
         if handler is None:
             await self.connection.send({"type": "error", "code": "unknown_message_type"})
             return
-        reply = await handler(identity, message)
-        if reply is not None:
-            await self.connection.send(reply)
+        try:
+            reply = await handler(identity, message)
+            if isinstance(reply, Stream):
+                async with self.connection.exclusive() as send:
+                    for item in await reply.read():
+                        await send(item)
+            elif reply is not None:
+                await self.connection.send(reply)
+        except SocketRejectedError as exc:
+            raise _Closed(exc.close_code) from None
 
 
 async def serve(

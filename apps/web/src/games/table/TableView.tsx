@@ -127,16 +127,16 @@ export function TableView({
         },
       }}
     >
-      {canMoveTokens && TOKENS.some(({ token }) => state[token] === null) && (
-        <div className="token-tray">
-          {TOKENS.map(
+      {/* Always there, with its height, so that taking a token does not move the seats. */}
+      <div className="token-tray">
+        {canMoveTokens &&
+          TOKENS.map(
             ({ token }) =>
               state[token] === null && (
                 <TokenView key={token} token={token} holder={null} movable />
               ),
           )}
-        </div>
-      )}
+      </div>
       <ol className="table-seats" aria-label="Seats">
         {seats.map((seat, i) => (
           <SeatDrop

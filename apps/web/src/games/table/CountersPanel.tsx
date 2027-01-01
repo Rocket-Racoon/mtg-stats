@@ -1,5 +1,5 @@
 import type { LocalEvent, Seat } from '@mtg-stats/game-core';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { LifeControls, useLifeBatch, type LifeBatch } from './LifeControls';
 import { seatName } from './seat-info';
@@ -7,23 +7,22 @@ import { seatName } from './seat-info';
 /** "Show all counters", for every seat on this device. */
 export const useCounterView = create<{ showAll: boolean }>()(() => ({ showAll: false }));
 
+const ROWS = ['poison', 'energy', 'experience'] as const;
+type RowName = (typeof ROWS)[number];
+
 function CounterRow({
   name,
   label,
-  value,
   text,
   allowed,
   batch,
 }: {
   name: string;
   label: string;
-  value: number;
   text: string;
   allowed: boolean;
   batch: LifeBatch;
 }) {
-  const showAll = useCounterView((s) => s.showAll);
-  if (value === 0 && batch.delta === 0 && !showAll) return null;
   return (
     <LifeControls name={name} noun={label.toLowerCase()} allowed={allowed} batch={batch}>
       <div>
@@ -75,12 +74,30 @@ export function CountersPanel({
     flushExperience();
   }, [open, flushPoison, flushEnergy, flushExperience]);
 
+  const present = ROWS.filter(
+    (row) =>
+      showAll ||
+      seat[row] !== 0 ||
+      { poison: poison.delta, energy: energy.delta, experience: experience.delta }[row] !== 0,
+  );
+  // While the panel is open a row never goes and new ones come below, so that no button moves
+  // under a second tap. Turning "Show all counters" off, or closing, starts over.
+  const [shown, setShown] = useState<{ showAll: boolean; rows: readonly RowName[] }>({
+    showAll,
+    rows: [],
+  });
+  const kept = open && (showAll || !shown.showAll) ? shown.rows : [];
+  const rows = open ? [...kept, ...present.filter((row) => !kept.includes(row))] : [];
+  if (showAll !== shown.showAll || rows.join() !== shown.rows.join()) {
+    setShown({ showAll, rows });
+  }
+
   const name = seatName(seat);
-  const empty = [
-    [seat.poison, poison.delta],
-    [seat.energy, energy.delta],
-    [seat.experience, experience.delta],
-  ].every(([value, delta]) => value === 0 && delta === 0);
+  const props = {
+    poison: { label: 'Poison', text: `${seat.poison} / ${poisonThreshold}`, batch: poison },
+    energy: { label: 'Energy', text: String(seat.energy), batch: energy },
+    experience: { label: 'Experience', text: String(seat.experience), batch: experience },
+  };
   return (
     <div
       id={id}
@@ -89,31 +106,7 @@ export function CountersPanel({
       aria-label="Counter controls"
       hidden={!open}
     >
-      <CounterRow
-        name={name}
-        label="Poison"
-        value={seat.poison}
-        text={`${seat.poison} / ${poisonThreshold}`}
-        allowed={allowed}
-        batch={poison}
-      />
-      <CounterRow
-        name={name}
-        label="Energy"
-        value={seat.energy}
-        text={String(seat.energy)}
-        allowed={allowed}
-        batch={energy}
-      />
-      <CounterRow
-        name={name}
-        label="Experience"
-        value={seat.experience}
-        text={String(seat.experience)}
-        allowed={allowed}
-        batch={experience}
-      />
-      {empty && !showAll && <p>No counters yet.</p>}
+      {/* Above the rows, so that it stays put as rows come and go. */}
       <label className="show-all">
         <input
           type="checkbox"
@@ -122,6 +115,10 @@ export function CountersPanel({
         />
         Show all counters
       </label>
+      {rows.map((row) => (
+        <CounterRow key={row} name={name} allowed={allowed} {...props[row]} />
+      ))}
+      {rows.length === 0 && <p>No counters yet.</p>}
     </div>
   );
 }

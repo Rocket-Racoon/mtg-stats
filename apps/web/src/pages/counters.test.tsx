@@ -43,6 +43,43 @@ describe('counters', () => {
     expect(button('Add 1 experience to Ana')).toBeInTheDocument();
   });
 
+  const controls = () =>
+    within(inPanel('Ana').getByRole('group', { name: 'Counter controls' }))
+      .getAllByRole('button', { name: /^Add/ })
+      .map((b) => b.getAttribute('aria-label'));
+
+  it('keeps its rows while open, and only adds new ones below', async () => {
+    await open(ana({ poison: 1, experience: 1 }));
+    openCounters();
+    const rows = ['Add 1 poison to Ana', 'Add 1 experience to Ana'];
+    expect(controls()).toEqual(rows);
+    click('Remove 1 poison from Ana');
+    wait();
+    expect(controls()).toEqual(rows);
+    remote(2, 'counter_changed', { seat: 1, counter: 'energy', delta: 1 });
+    expect(controls()).toEqual([...rows, 'Add 1 energy to Ana']);
+    openCounters();
+    openCounters();
+    expect(controls()).toEqual(['Add 1 energy to Ana', 'Add 1 experience to Ana']);
+  });
+
+  it('drops the rows at 0 when "Show all counters" is turned off', async () => {
+    await open(ana({ energy: 1 }));
+    openCounters();
+    showAll();
+    expect(controls()).toHaveLength(3);
+    showAll();
+    expect(controls()).toEqual(['Add 1 energy to Ana']);
+  });
+
+  it('has the counter summary below the controls, so that it cannot push them', async () => {
+    await open(ana({ poison: 1 }));
+    openCounters();
+    const group = inPanel('Ana').getByRole('group', { name: 'Counter controls' });
+    const summary = inPanel('Ana').getByRole('list', { name: 'Counters' });
+    expect(group.compareDocumentPosition(summary)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('batches taps into one change per counter', async () => {
     await open(ana());
     openCounters();
@@ -137,10 +174,29 @@ describe('monarch and initiative', () => {
     expect(submitted()).toEqual([{ type, payload: { seat: 2 } }]);
     expect(screen.getAllByRole('img', { name: label })).toHaveLength(1);
     expect(inPanel('Alice').getByRole('img', { name: label })).toBeInTheDocument();
-    expect(panel('Alice')).toHaveFocus();
+    const toggle = inPanel('Alice').getByRole('button', { name: 'Seat menu' });
+    expect(toggle).toHaveFocus();
+    fireEvent.click(toggle);
+    expect(button(action)).toHaveAttribute('aria-disabled', 'true');
+    click(action);
+    expect(submitted()).toHaveLength(1);
+    fireEvent.click(toggle);
     choose('Bo', action);
     expect(screen.getAllByRole('img', { name: label })).toHaveLength(1);
     expect(inPanel('Bo').getByRole('img', { name: label })).toBeInTheDocument();
+  });
+
+  it('keeps the room for the tokens wherever they are', async () => {
+    await open(ana());
+    const room = () => [
+      document.querySelectorAll('.token-tray').length,
+      document.querySelectorAll('.token-slot').length,
+      screen.getAllByRole('button', { name: 'Seat menu' }).length,
+    ];
+    expect(room()).toEqual([1, 3, 3]);
+    remote(2, 'monarch_set', { seat: 2 });
+    remote(3, 'initiative_set', { seat: 2 });
+    expect(room()).toEqual([1, 3, 3]);
   });
 
   it('drags the crown to a seat with the keyboard', async () => {

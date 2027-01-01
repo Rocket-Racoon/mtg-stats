@@ -73,12 +73,12 @@ export function SeatPanel({
   }
   if (canChange) {
     for (const { token, action } of TOKENS) {
-      if (state[token] === seat.seat) continue;
       menu.push({
         label: action,
+        // Kept while held, so that the menu never goes away and moves what is below it.
+        disabled: state[token] === seat.seat,
         onSelect: (opener) => {
-          // The item goes away with the change, and maybe the whole menu: keep the focus here.
-          opener?.closest<HTMLElement>('.seat-panel')?.focus();
+          opener?.focus();
           onSend({ type: `${token}_set`, payload: { seat: seat.seat } });
         },
       });
@@ -124,12 +124,15 @@ export function SeatPanel({
         <span className="seat-name">{seatName(seat)}</span>
         {isMine && <span className="seat-badge">You</span>}
         {active && <span className="seat-badge">Turn</span>}
-        {TOKENS.map(
-          ({ token }) =>
-            state[token] === seat.seat && (
-              <TokenView key={token} token={token} holder={seat.seat} movable={canMoveTokens} />
-            ),
-        )}
+        {/* Room for both tokens, held or not: a token must not move the life buttons. */}
+        <span className="token-slot">
+          {TOKENS.map(
+            ({ token }) =>
+              state[token] === seat.seat && (
+                <TokenView key={token} token={token} holder={seat.seat} movable={canMoveTokens} />
+              ),
+          )}
+        </span>
         {canChange && (
           <button
             type="button"
@@ -205,6 +208,14 @@ export function SeatPanel({
           );
         })}
       </ul>
+      <CountersPanel
+        id={countersId}
+        seat={seat}
+        open={countersOpen && canChange}
+        allowed={canChange}
+        poisonThreshold={state.settings.poison_threshold}
+        onSend={onSend}
+      />
       <ul className="seat-list" aria-label="Counters">
         {seat.poison > 0 && (
           <li>
@@ -214,14 +225,6 @@ export function SeatPanel({
         {seat.energy > 0 && <li>Energy {seat.energy}</li>}
         {seat.experience > 0 && <li>Experience {seat.experience}</li>}
       </ul>
-      <CountersPanel
-        id={countersId}
-        seat={seat}
-        open={countersOpen && canChange}
-        allowed={canChange}
-        poisonThreshold={state.settings.poison_threshold}
-        onSend={onSend}
-      />
       {damage.length > 0 && (
         <ul className="seat-list" aria-label="Commander damage received">
           {damage.map((d) => (

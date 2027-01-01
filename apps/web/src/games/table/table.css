@@ -207,7 +207,10 @@
 }
 
 .commander-tax {
+  display: inline-block;
+  min-width: 4.5rem;
   margin-left: 0.25rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .seat-counters {
@@ -245,6 +248,27 @@
   display: flex;
   justify-content: center;
   gap: 0.5rem;
+  height: 2.75rem;
+  flex: none;
+}
+
+/* Two tokens of 2.75rem and the gap between them. */
+.token-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  width: 5.75rem;
+  height: 2.75rem;
+}
+
+.token-slot .token {
+  width: 2.75rem;
+  padding: 0;
+}
+
+.seat-menu button[aria-disabled='true'] {
+  opacity: 0.5;
 }
 
 .token {

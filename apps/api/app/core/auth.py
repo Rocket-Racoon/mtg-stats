@@ -272,6 +272,13 @@ async def bearer_token(
     return credentials.credentials
 
 
+async def optional_bearer_token(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> str | None:
+    """FastAPI dependency: the raw Bearer token, or None, for routes open to anonymous callers."""
+    return credentials.credentials if credentials and credentials.credentials else None
+
+
 CurrentUserDep = Annotated[CurrentUser, Depends(current_user)]
 
 SiteAdminChecker = Callable[[AsyncSession, UUID], Awaitable[bool]]

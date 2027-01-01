@@ -7,6 +7,7 @@ from uuid import UUID
 
 from app.core import websocket as rooms
 from app.core.db import after_commit
+from app.games import repository
 from app.games.core import EVENT_TYPES, SCHEMA_VERSION, Actor, GameState
 from app.games.core.canonical import has_lone_surrogate
 from app.games.core.handlers import HANDLERS
@@ -91,6 +92,8 @@ async def _submit(
             await session.rollback()  # release the game lock
             return Reject(event_id=_echoed_id(submission), code=result.code).model_dump()
         if not result.duplicate:
+            if result.event.type == "seat_left":  # the seat rows mirror the log
+                await repository.remove_seat(session, game_id, result.event.payload["seat"])
             after_commit(session, partial(hub.publish, room, event_message(result.event)))
         await session.commit()
     return Ack(event_id=result.event.event_id, seq=result.event.seq).model_dump()

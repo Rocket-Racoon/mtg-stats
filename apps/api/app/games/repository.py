@@ -15,7 +15,8 @@ pending), so neither can write its audit row today.
 ``tests/architecture/test_game_events_append_only.py`` enforces that list and that no other
 module issues UPDATE or DELETE against ``game_events``. The rest of this module touches the
 ``games`` table (:func:`lock_game`, :func:`get_game`, :func:`add_game`, :func:`save_snapshot`,
-:func:`sync_state_columns`) and ``game_seats`` (:func:`add_seat`).
+:func:`sync_state_columns`, :func:`find_open_by_code`) and ``game_seats`` (:func:`add_seat`,
+:func:`remove_seat`).
 
 Lock order (about *explicit* row locks; the implicit ``FOR KEY SHARE`` of foreign key checks does
 not conflict with ``FOR NO KEY UPDATE``): a transaction locks the game row (``lock_game``) after
@@ -33,11 +34,11 @@ from datetime import datetime
 from typing import Any, NoReturn
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ids import uuid7
-from app.games.models import Game, GameEvent, GameSeat
+from app.games.models import OPEN_STATUSES, Game, GameEvent, GameSeat
 
 
 def add_game(session: AsyncSession, game: Game) -> None:
@@ -48,6 +49,23 @@ def add_game(session: AsyncSession, game: Game) -> None:
 def add_seat(session: AsyncSession, seat: GameSeat) -> None:
     """Add a taken seat to the session; the caller flushes."""
     session.add(seat)
+
+
+async def remove_seat(session: AsyncSession, game_id: UUID, seat: int) -> None:
+    """Delete the row of a seat that was left."""
+    await session.execute(
+        delete(GameSeat).where(GameSeat.game_id == game_id, GameSeat.seat == seat)
+    )
+
+
+async def find_open_by_code(session: AsyncSession, short_code: str) -> Game | None:
+    """The joinable or running game with this code (at most one), read without a lock."""
+    result = await session.execute(
+        select(Game)
+        .where(Game.short_code == short_code, Game.status.in_(OPEN_STATUSES))
+        .execution_options(populate_existing=True)
+    )
+    return result.scalar_one_or_none()
 
 
 def sync_state_columns(

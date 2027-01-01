@@ -8,9 +8,10 @@ It fails closed: a registered type that no rule below allows is ``forbidden``.
 - ``turn_passed``: the active seat's player, or the host.
 - :data:`HOST_ONLY_EVENTS`: the host.
 - The host may also submit every in-game event.
-- Nobody may submit the rest yet: ``game_created`` is written by game creation; the roster and
-  deck events need the checks and ``game_seats`` rows of F-6.2; ``event_reverted`` needs the
-  ownership and undo-window rules of S-6.6.2.
+- ``seat_left``: the host for any seat, a seated player for their own (S-6.2.2).
+- Nobody may submit the rest yet: ``game_created`` is written by game creation and
+  ``seat_joined`` by the join endpoint; the deck events need the checks of F-6.2;
+  ``event_reverted`` needs the ownership and undo-window rules of S-6.6.2.
 """
 
 from collections.abc import Mapping
@@ -97,18 +98,27 @@ def refusal(
     if not isinstance(event_type, str) or event_type not in EVENT_TYPES:
         return None
     if role == "host":
-        allowed = event_type in IN_GAME_EVENTS | HOST_ONLY_EVENTS | {"turn_passed"}
+        allowed = event_type in IN_GAME_EVENTS | HOST_ONLY_EVENTS | {"turn_passed", "seat_left"}
         return None if allowed else "forbidden"
     if submission.get("on_behalf_of_seat") is not None:  # acting for a seat is the host's (S-6.8.2)
         return "forbidden"
+    return None if _player_may(state, seat, event_type, submission) else "forbidden"
+
+
+def _player_may(
+    state: GameState, seat: int | None, event_type: str, submission: Mapping[str, Any]
+) -> bool:
+    """Whether a seated player who is not the host may send this registered event."""
+    if seat is None:
+        return False
     if event_type == "turn_passed":
-        return None if seat is not None and seat == state.active_seat else "forbidden"
-    if event_type not in IN_GAME_EVENTS or seat is None:
-        return "forbidden"
-    if state.settings.trust_mode == "casual":
-        return None
+        return seat == state.active_seat
+    if event_type != "seat_left" and event_type not in IN_GAME_EVENTS:
+        return False
+    if event_type != "seat_left" and state.settings.trust_mode == "casual":
+        return True
     payload = submission.get("payload")
     if not isinstance(payload, Mapping):
-        return "forbidden"
-    own = any(type(v) is int and v == seat for v in map(payload.get, _OWN_SEAT_KEYS[event_type]))
-    return None if own else "forbidden"
+        return False
+    keys = _OWN_SEAT_KEYS.get(event_type, ("seat",))  # ``seat_left``: only their own seat
+    return any(type(v) is int and v == seat for v in map(payload.get, keys))

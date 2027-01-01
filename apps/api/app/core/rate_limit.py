@@ -93,12 +93,15 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else UNKNOWN_CLIENT
 
 
-async def acquire(limits: Sequence[tuple[str, int]]) -> Allowed | Blocked:
+async def acquire(
+    limits: Sequence[tuple[str, int]], *, window_seconds: int | None = None
+) -> Allowed | Blocked:
     """Atomically count one attempt against every ``(key, max)``, or block.
 
     One Lua script reads every key; if any count is at or over its max it increments nothing and
     returns :class:`Blocked` with the largest remaining TTL (the window when a TTL is missing).
-    Otherwise every key is incremented, and any key without a TTL gets the window. A Redis error or
+    Otherwise every key is incremented, and any key without a TTL gets the window
+    (``window_seconds``, by default ``RATE_LIMIT_WINDOW_SECONDS``). A Redis error or
     timeout fails open: ``Allowed(counted=False)`` and one warning.
     """
     settings = get_settings()
@@ -107,7 +110,10 @@ async def acquire(limits: Sequence[tuple[str, int]]) -> Allowed | Blocked:
             script = get_redis().register_script(_ACQUIRE_LUA)
             reply = await script(
                 keys=[name for name, _ in limits],
-                args=[settings.rate_limit_window_seconds, *(limit for _, limit in limits)],
+                args=[
+                    window_seconds or settings.rate_limit_window_seconds,
+                    *(limit for _, limit in limits),
+                ],
             )
     except (RedisError, OSError, TimeoutError) as exc:
         _warn("acquire", exc)

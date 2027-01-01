@@ -140,7 +140,7 @@ async def test_server_side_p95_from_submit_to_ack_is_within_100_ms(
         ("casual", "member", "seat_moved", {"from": 1, "to": 2, "correction": True}, "forbidden"),
         ("casual", "host", "seat_moved", {"from": 1, "to": 2, "correction": True}, "ack"),
         ("casual", "host", "event_reverted", {"target_seq": 2}, "forbidden"),
-        ("casual", "host", "seat_left", {"seat": 1}, "forbidden"),
+        ("casual", "host", "seat_left", {"seat": 1}, "invalid_phase"),  # lobby only
     ],
 )
 async def test_who_may_submit_what(

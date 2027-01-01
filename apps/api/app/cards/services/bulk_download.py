@@ -25,7 +25,6 @@ itself, and an empty body is rejected. Any mismatch is a failed run.
 """
 
 import asyncio
-import contextlib
 import logging
 import os
 import tempfile
@@ -290,8 +289,11 @@ async def is_unchanged(
 
 
 def _unlink(path: str) -> None:
-    with contextlib.suppress(FileNotFoundError):
-        Path(path).unlink()
+    """Delete the temporary file; a failure is logged, never raised over the real error."""
+    try:
+        Path(path).unlink(missing_ok=True)
+    except OSError:
+        logger.warning("could not delete the temporary bulk file %s", path, exc_info=True)
 
 
 async def _download(client: ScryfallClient, info: BulkFileInfo, fd: int) -> int:

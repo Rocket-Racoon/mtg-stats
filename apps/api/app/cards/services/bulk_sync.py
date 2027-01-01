@@ -24,6 +24,7 @@ from app.cards.services.bulk_download import (
 from app.cards.services.bulk_load import stage_file
 from app.cards.services.bulk_reader import BulkReadError
 from app.cards.services.card_mapping import CARD_COLUMNS, card_row
+from app.cards.services.follow_ups import FOLLOW_UPS_PENDING
 from app.cards.services.printing_mapping import PRINTING_COLUMNS, printing_row
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
@@ -123,7 +124,7 @@ async def _merge_files(
     cards = printing_counts = None
     if oracle is not None:
         cards = await load_cards(session, oracle.path)
-        await oracle.mark_success(session, cards.counts)
+        await oracle.mark_success(session, {**cards.counts, FOLLOW_UPS_PENDING: True})
         await repository.set_run_changes(
             session,
             oracle.run_id,

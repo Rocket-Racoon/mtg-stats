@@ -51,6 +51,7 @@ Added here as they happen.
 | R28 | 2027-01-01 | In `ending`: turns may still pass without counting a round, a new end request replaces the old one, and win condition `other` needs a note (S-6.7.1). | The story did not say. Open: a winner who concedes in `ending` leaves a one-seat draw that S-6.7.3 rejects. |
 | R29 | 2027-01-01 | Saving results: when the host ends with several players standing the non-winners share 2nd; an eliminated seat may be named winner; stats and league jobs are enqueued before their handlers exist (S-6.7.3, S-6.7.4). | The stories did not cover these cases. The worker logs "function not found" until S-7.1.1. |
 | R30 | 2027-01-01 | Defer the live read-only copy of the host's unsaved result edits (S-6.7.3 criterion 1); others see the server's proposal, then the saved result. | No event or message carries a draft; adding one is a protocol change. The criterion stays open on #260. |
+| R31 | 2027-01-01 | Pull the game history list (S-7.3.1 and the web part of S-7.3.2, phase 2) forward, leaving the amended flag and replay unmet. | R1 asks for history in the working app; their dependencies (S-6.7.6, S-7.3.3) are not needed to list games. |
 
 ## Mistakes
 

@@ -58,6 +58,8 @@ Added here as they happen.
 
 ## Progress
 
-Merged in this run: #561 to #565, #567 to #572 and #574 to #586. On the web you can sign in, use the playgroup home, invite people, add guests, create a game, join it by code (also as a guest), start it from the lobby and change life totals. The server now detects that a game is ending. In progress: ending a game and saving the result (S-6.7.3, S-6.7.4). Still to build: stats, and the web screens for ending a game.
+Merged in this run: #561 to #565, #567 to #572 and #574 to #588. On the web a playgroup can now play a whole game: sign in, invite people, add guests, create a game, join it by code, start it, change life totals, end it, and review and save the result. Still to build: game history and stats, decks and cards, the mobile app screens, and the rest of the table (drag, counters, turns).
 
 **Browser run (2027-01-01):** on a local server with a scratch database, sign in, create a playgroup, create a game, join as a guest (through the API), start and change life all worked, and the change survived a reload. Found: quick taps on the life buttons were lost (fix in #585). On Windows the API needs `uvicorn --reload` (as `pnpm dev:api` passes); without it the database driver cannot run. The Games page has no "New game" action; it lives on the playgroup home.
+
+**Second browser run (2027-01-01), from `main`:** create, join, start, three quick taps (all counted), end the game, review, confirm and the final result all worked.

@@ -208,6 +208,23 @@ describe('game history', () => {
     });
   });
 
+  it('keeps a cleared date cleared when another filter changes right after', async () => {
+    const { router } = setup(undefined, '/games?date_from=2026-03-05');
+    await list();
+    const from = screen.getByLabelText('From');
+    const player = screen.getByLabelText('Player');
+    await screen.findByRole('option', { name: 'Ana' });
+    fireEvent.change(from, { target: { value: '' } });
+    // One act: no render between the blur and the change.
+    act(() => {
+      fireEvent.blur(from);
+      fireEvent.change(player, { target: { value: ANA } });
+    });
+    await waitFor(() => {
+      expect(router.state.location.search).toBe(`?player_id=${ANA}`);
+    });
+  });
+
   it('follows a date changed in the URL', async () => {
     const { router } = setup(undefined, '/games?date_to=2026-01-31');
     await list();

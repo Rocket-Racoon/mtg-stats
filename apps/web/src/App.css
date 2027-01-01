@@ -529,3 +529,48 @@ button:focus-visible {
   padding-block: 0.75rem;
   border-bottom: 1px solid var(--border);
 }
+
+/* Stats (S-7.1.4). */
+.stats-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-block: 1rem;
+}
+
+.stats-tabs button {
+  min-height: 44px;
+}
+
+.stats-tabs button[aria-selected='true'] {
+  font-weight: 700;
+  border-bottom: 3px solid var(--accent);
+}
+
+.stats-scroll {
+  overflow-x: auto;
+}
+
+.stats-table {
+  border-collapse: collapse;
+}
+
+.stats-table th,
+.stats-table td {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.stats-table thead button {
+  min-height: 44px;
+}
+
+.stats-label {
+  margin-inline-start: 0.5rem;
+  padding-inline: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+}

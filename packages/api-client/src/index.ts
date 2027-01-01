@@ -95,3 +95,11 @@ export type {
   JoinedGame,
   TrustMode,
 } from './hooks/games';
+export { statsKeys, useWinRates } from './hooks/stats';
+export type {
+  WinRateGroup,
+  WinRatePage,
+  WinRateQuery,
+  WinRateRow,
+  WinRateSort,
+} from './hooks/stats';

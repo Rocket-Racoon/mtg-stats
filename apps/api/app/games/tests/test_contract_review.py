@@ -148,10 +148,11 @@ def test_not_yet_enforced_rules_are_stated_and_the_rest_really_not_enforced(cont
     assert bad.error.code == "invalid_setting"
     assert initial_state(GAME_ID, {"starting_life": 0}).settings.starting_life == 0
     assert isinstance(apply(state, make("settings_changed", {})), ApplyOk)
-    reverted = apply(state, make("event_reverted", {"target_seq": 1}))
-    assert isinstance(reverted, ApplyOk)
-    assert reverted.state.reverted == []
-    assert reverted.state.voided == []
+    after = apply(state, make("game_created", {"settings": settings}))
+    assert isinstance(after, ApplyOk)
+    alone = apply(after.state, make("event_reverted", {"target_seq": 1}))
+    assert isinstance(alone, ApplyError)  # a revert needs the log: replay resolves it (6.5)
+    assert alone.error.code == "not_revertible"
 
 
 def test_reverts_and_the_wire_reader_are_described(contract: str) -> None:

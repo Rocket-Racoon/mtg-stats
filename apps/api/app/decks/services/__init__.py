@@ -1,5 +1,6 @@
 """Public interface of the ``decks`` domain; other code imports only from here."""
 
+from app.decks.models import DeckBoard, DeckSource
 from app.decks.services.deck_sites import (
     ArchidektUrlError,
     DeckFetched,
@@ -21,23 +22,37 @@ from app.decks.services.text_parser import (
     UnparsedLine,
     parse_decklist,
 )
+from app.decks.services.versions import (
+    CardInput,
+    VersionImmutableError,
+    create_deck,
+    replace_version_cards,
+    save_version,
+)
 
 __all__ = [
     "ArchidektUrlError",
     "Board",
+    "CardInput",
+    "DeckBoard",
     "DeckFetchFailed",
     "DeckFetchFailure",
     "DeckFetchResult",
     "DeckFetched",
     "DeckSiteClient",
     "DeckSiteHostError",
+    "DeckSource",
     "ParsedDecklist",
     "ParsedLine",
     "SiteConfig",
     "UnparsedLine",
+    "VersionImmutableError",
     "archidekt_deck_url",
+    "create_deck",
     "default_sites",
     "fetch_archidekt_deck",
     "parse_archidekt_url",
     "parse_decklist",
+    "replace_version_cards",
+    "save_version",
 ]

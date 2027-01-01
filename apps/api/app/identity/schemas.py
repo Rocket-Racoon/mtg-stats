@@ -39,9 +39,11 @@ class RefreshRequest(BaseModel):
 
 class MeResponse(BaseModel):
     """The signed-in user. ``is_site_admin`` is for showing or hiding UI only; the server
-    re-checks the role on every protected request."""
+    re-checks the role on every protected request. ``player_id`` is the caller's own player
+    record (what ``created_by`` refers to on guests)."""
 
     id: UUID
     username: str
     display_name: str
     is_site_admin: bool
+    player_id: UUID | None

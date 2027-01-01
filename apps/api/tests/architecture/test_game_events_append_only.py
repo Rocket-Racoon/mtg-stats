@@ -32,7 +32,14 @@ REPOSITORY = APP_ROOT / "games" / "repository.py"
 
 EVENT_OPERATIONS = {"append", "read_since", "get_by_event_id"}
 AUDITED_OPERATIONS = {"reassign_player", "delete_playgroup_data"}
-GAME_TABLE_FUNCTIONS = {"add_game", "get_game", "lock_game", "save_snapshot"}
+GAME_TABLE_FUNCTIONS = {
+    "add_game",
+    "add_seat",
+    "get_game",
+    "lock_game",
+    "save_snapshot",
+    "sync_state_columns",
+}
 ALLOWED_PUBLIC = EVENT_OPERATIONS | AUDITED_OPERATIONS | GAME_TABLE_FUNCTIONS
 
 GAMES_MODULES = {

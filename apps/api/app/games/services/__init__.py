@@ -1,7 +1,9 @@
 """Public interface of the ``games`` domain; other code imports only from here.
 
 This is the pure game core (S-6.1.1): the reducer, the contract models and canonical JSON, and
-the event log (S-6.3.1): :func:`append_event` and the read functions.
+the event log (S-6.3.1): :func:`append_event` and the read functions, :func:`create_game`
+(S-6.2.1), :func:`rebuild_state` (S-6.3.8), which repairs the snapshot from the log, and
+:func:`serve_game_room`, the WebSocket room (S-6.3.2).
 """
 
 import app.playgroups.services  # noqa: F401  (``games.models`` has a foreign key to ``playgroups``)
@@ -32,6 +34,7 @@ from app.games.core import (
     reduce,
     replay,
 )
+from app.games.services.create import GameInfo, GameStatus, SeatInfo, create_game
 from app.games.services.events import (
     Appended,
     AppendResult,
@@ -45,6 +48,22 @@ from app.games.services.events import (
     get_snapshot,
     read_events_since,
 )
+from app.games.services.guest_access import (
+    GameActor,
+    GameActorDep,
+    authenticate_game_token,
+    get_game_actor,
+    guest_access_deadline,
+    issue_guest_token,
+)
+from app.games.services.rebuild import (
+    EventRejectedError,
+    LogGapError,
+    RebuildError,
+    Rebuilt,
+    rebuild_state,
+)
+from app.games.services.room import serve_game_room
 
 __all__ = [
     "EVENT_TYPES",
@@ -59,28 +78,44 @@ __all__ = [
     "CanonicalJsonError",
     "Commander",
     "EventEnvelope",
+    "EventRejectedError",
+    "GameActor",
+    "GameActorDep",
+    "GameInfo",
     "GameLogCorruptError",
     "GameState",
+    "GameStatus",
     "InvalidActorError",
+    "LogGapError",
+    "RebuildError",
+    "Rebuilt",
     "ReducerError",
     "Rejected",
     "ReplayError",
     "ReplayOk",
     "ReplayResult",
     "Seat",
+    "SeatInfo",
     "Settings",
     "StoredEvent",
     "WireParseError",
     "append_event",
     "apply",
+    "authenticate_game_token",
     "canonical_bytes",
     "canonical_json",
+    "create_game",
     "format_ts",
     "get_event",
+    "get_game_actor",
     "get_snapshot",
+    "guest_access_deadline",
     "initial_state",
+    "issue_guest_token",
     "loads_wire",
     "read_events_since",
+    "rebuild_state",
     "reduce",
     "replay",
+    "serve_game_room",
 ]

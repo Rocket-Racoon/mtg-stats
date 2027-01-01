@@ -133,3 +133,36 @@ def assert_unique_operation_ids(app: FastAPI) -> None:
         problems.extend(str(w.message) for w in caught if _DUPLICATE_WARNING in str(w.message))
     if problems:
         raise DuplicateOperationIdError("duplicate operation IDs: " + "; ".join(problems))
+
+
+GUEST_TOKEN_SCHEME = "GuestGameToken"  # noqa: S105  (a scheme name, not a secret)
+GUEST_SCHEME_DESCRIPTION = (
+    "Game-scoped token for a guest's device (S-2.3.2), sent as `Authorization: Bearer`. "
+    "It carries `type=guest`, `player_id` and `game_id`, and is accepted only on that game's "
+    "player actions. It lasts until 24 hours after the game ends or is abandoned, and never "
+    "beyond a 7-day hard cap. It is rejected everywhere else, `/auth/refresh` included, and "
+    "cannot be refreshed."
+)
+
+
+def document_guest_token_scheme(app: FastAPI) -> None:
+    """Add the guest token to the OpenAPI ``securitySchemes`` (so the generated client has it).
+
+    Wraps ``app.openapi`` and keeps FastAPI's own caching in ``app.openapi_schema``.
+    """
+    build = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        if app.openapi_schema is None:
+            schema = build()
+            schemes = schema.setdefault("components", {}).setdefault("securitySchemes", {})
+            schemes[GUEST_TOKEN_SCHEME] = {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT",
+                "description": GUEST_SCHEME_DESCRIPTION,
+            }
+            app.openapi_schema = schema
+        return app.openapi_schema
+
+    app.openapi = openapi  # type: ignore[method-assign]

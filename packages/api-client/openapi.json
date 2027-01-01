@@ -96,6 +96,179 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "GameCreate": {
+        "additionalProperties": false,
+        "description": "Settings of a new game. A value left out takes the playgroup's default.",
+        "properties": {
+          "commander_damage_threshold": {
+            "anyOf": [
+              {
+                "maximum": 99.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commander Damage Threshold"
+          },
+          "poison_threshold": {
+            "anyOf": [
+              {
+                "maximum": 99.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poison Threshold"
+          },
+          "starting_life": {
+            "anyOf": [
+              {
+                "maximum": 999.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starting Life"
+          },
+          "take_seat": {
+            "default": true,
+            "title": "Take Seat",
+            "type": "boolean"
+          },
+          "trust_mode": {
+            "default": "casual",
+            "enum": [
+              "casual",
+              "strict"
+            ],
+            "title": "Trust Mode",
+            "type": "string"
+          }
+        },
+        "title": "GameCreate",
+        "type": "object"
+      },
+      "GameOut": {
+        "description": "A game.",
+        "properties": {
+          "commander_damage_threshold": {
+            "title": "Commander Damage Threshold",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "host_player_id": {
+            "format": "uuid",
+            "title": "Host Player Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_seq": {
+            "title": "Last Seq",
+            "type": "integer"
+          },
+          "playgroup_id": {
+            "format": "uuid",
+            "title": "Playgroup Id",
+            "type": "string"
+          },
+          "poison_threshold": {
+            "title": "Poison Threshold",
+            "type": "integer"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/GameSeatOut"
+            },
+            "title": "Seats",
+            "type": "array"
+          },
+          "short_code": {
+            "title": "Short Code",
+            "type": "string"
+          },
+          "starting_life": {
+            "title": "Starting Life",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "lobby",
+              "active",
+              "ending",
+              "finished",
+              "abandoned"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "trust_mode": {
+            "enum": [
+              "casual",
+              "strict"
+            ],
+            "title": "Trust Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "playgroup_id",
+          "status",
+          "short_code",
+          "host_player_id",
+          "starting_life",
+          "commander_damage_threshold",
+          "poison_threshold",
+          "trust_mode",
+          "seats",
+          "last_seq",
+          "created_at"
+        ],
+        "title": "GameOut",
+        "type": "object"
+      },
+      "GameSeatOut": {
+        "description": "A taken seat.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "player_id": {
+            "format": "uuid",
+            "title": "Player Id",
+            "type": "string"
+          },
+          "seat": {
+            "title": "Seat",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seat",
+          "player_id",
+          "name"
+        ],
+        "title": "GameSeatOut",
+        "type": "object"
+      },
       "GuestCreate": {
         "description": "Body of the guest add (``POST``) and rename (``PATCH``) routes.",
         "properties": {
@@ -651,7 +824,7 @@
         "type": "object"
       },
       "MeResponse": {
-        "description": "The signed-in user. ``is_site_admin`` is for showing or hiding UI only; the server\nre-checks the role on every protected request.",
+        "description": "The signed-in user. ``is_site_admin`` is for showing or hiding UI only; the server\nre-checks the role on every protected request. ``player_id`` is the caller's own player\nrecord (what ``created_by`` refers to on guests).",
         "properties": {
           "display_name": {
             "title": "Display Name",
@@ -666,6 +839,18 @@
             "title": "Is Site Admin",
             "type": "boolean"
           },
+          "player_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Id"
+          },
           "username": {
             "title": "Username",
             "type": "string"
@@ -675,7 +860,8 @@
           "id",
           "username",
           "display_name",
-          "is_site_admin"
+          "is_site_admin",
+          "player_id"
         ],
         "title": "MeResponse",
         "type": "object"
@@ -897,6 +1083,99 @@
           "next_cursor"
         ],
         "title": "PlaygroupPageOut",
+        "type": "object"
+      },
+      "PlaygroupPlayerOut": {
+        "description": "A member or guest of a playgroup (the picker and roster row). No email or username.",
+        "properties": {
+          "avatar_color": {
+            "title": "Avatar Color",
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a guest, the player who added it; else null.",
+            "title": "Created By"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "description": "The player id.",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_guest": {
+            "title": "Is Guest",
+            "type": "boolean"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "owner",
+                  "admin",
+                  "member"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member's role; null for a guest.",
+            "title": "Role"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "avatar_color",
+          "is_guest",
+          "role",
+          "created_by"
+        ],
+        "title": "PlaygroupPlayerOut",
+        "type": "object"
+      },
+      "PlaygroupPlayerPageOut": {
+        "description": "One page of a playgroup's players: members first, then guests.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlaygroupPlayerOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Opaque cursor for the next page, or null on the last page.",
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "PlaygroupPlayerPageOut",
         "type": "object"
       },
       "PlaygroupUpdate": {
@@ -1196,6 +1475,12 @@
       }
     },
     "securitySchemes": {
+      "GuestGameToken": {
+        "bearerFormat": "JWT",
+        "description": "Game-scoped token for a guest's device (S-2.3.2), sent as `Authorization: Bearer`. It carries `type=guest`, `player_id` and `game_id`, and is accepted only on that game's player actions. It lasts until 24 hours after the game ends or is abandoned, and never beyond a 7-day hard cap. It is rejected everywhere else, `/auth/refresh` included, and cannot be refreshed.",
+        "scheme": "bearer",
+        "type": "http"
+      },
       "HTTPBearer": {
         "description": "Access token from POST /auth/login.",
         "scheme": "bearer",
@@ -3757,6 +4042,151 @@
         ]
       }
     },
+    "/api/v1/playgroups/{playgroup_id}/games": {
+      "post": {
+        "description": "Create a game in the lobby; the caller is its host. Any active member may.\n\nThe body is optional. `starting_life` is 1-999 and both thresholds 1-99 (defaults: the\nplaygroup's, 40 / 21 / 10), `trust_mode` is `casual` (default) or `strict`, and `take_seat`\n(default true) seats the host in seat 1. A value out of range is 422 `validation_error`,\nnaming the field. A non-member, a former member or an unknown playgroup gets 404.",
+        "operationId": "games_create_game",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playgroup_id",
+            "required": true,
+            "schema": {
+              "title": "Playgroup Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GameCreate"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create a game",
+        "tags": [
+          "games"
+        ]
+      }
+    },
     "/api/v1/playgroups/{playgroup_id}/guests": {
       "post": {
         "description": "Add a friend as a guest player of this playgroup; any member may. Guests have no login.\n\n`display_name` is 1-32 characters (trimmed), else 422. A name that matches a member or guest\nof the playgroup, ignoring case and accents, is 409 `player_name_taken`. A non-member gets 404.",
@@ -4888,6 +5318,185 @@
           }
         ],
         "summary": "Change a member's role",
+        "tags": [
+          "playgroups"
+        ]
+      }
+    },
+    "/api/v1/playgroups/{playgroup_id}/players": {
+      "get": {
+        "description": "The player picker and roster: active members first (owner, admins and members, with their\n`role`), then the playgroup's guests (`role` null, `created_by` set), each group in\nalphabetical order. Any member may call it; a non-member, an unknown id or an unparseable id\ngets 404.\n\n`q` keeps the players with a name word starting with it (the name starts with it, or it\nfollows a space or a hyphen), ignoring case, accents and invisible characters, so `jo`\nfinds \"Jöel\" and \"Mary Jo\". It is at most 64 characters with no control characters (else\n422 `validation_error`); an empty `q`, or one with only spaces or invisible characters,\nlists everyone. Order is the accent- and case-insensitive name, compared by code point,\nthen the player id. Paging is `?cursor=&limit=` (422 `invalid_cursor` for a bad cursor).\nPlayers nobody changed between two pages are never skipped or repeated; a renamed one can\nappear twice or not at all. A former member is not listed; a merged guest is not listed; a\ndeactivated account that is still a member is. Never email or username.",
+        "operationId": "playgroups_list_playgroup_players",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playgroup_id",
+            "required": true,
+            "schema": {
+              "title": "Playgroup Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Keep the players with a name word starting with this text, ignoring case and accents. Empty, or only spaces or invisible characters, keeps everyone.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep the players with a name word starting with this text, ignoring case and accents. Empty, or only spaces or invisible characters, keeps everyone.",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Opaque cursor from `next_cursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Opaque cursor from `next_cursor`.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "Page size (1 to 200).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Page size (1 to 200).",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaygroupPlayerPageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List a playgroup's players",
         "tags": [
           "playgroups"
         ]

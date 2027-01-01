@@ -20,7 +20,13 @@ export {
 } from '@tanstack/react-query';
 export type { QueryClient } from '@tanstack/react-query';
 
-export { DOMAINS, domainKey, queryKey } from './query-keys';
+export {
+  DOMAINS,
+  domainKey,
+  isScopedToPlaygroup,
+  playgroupScopedKey,
+  queryKey,
+} from './query-keys';
 export type { Domain, QueryKey, QueryParams } from './query-keys';
 export {
   MAX_RETRIES,
@@ -37,9 +43,36 @@ export {
   authKeys,
   useChangePassword,
   useInvitePreview,
+  useMe,
   useRegister,
   useSignIn,
 } from './hooks/auth';
-export type { InvitePreview, TokenResponse } from './hooks/auth';
-export { playgroupKeys, useCreatePlaygroup, usePlaygroups } from './hooks/playgroups';
-export type { Playgroup, PlaygroupPage, PlaygroupRole } from './hooks/playgroups';
+export type { InvitePreview, Me, TokenResponse } from './hooks/auth';
+export {
+  playgroupKeys,
+  useAddGuest,
+  useCreatePlaygroup,
+  useCreatePlaygroupInvite,
+  useDeadInviteMembership,
+  useJoinWithInvite,
+  usePlaygroup,
+  usePlaygroupInvites,
+  usePlaygroupPlayers,
+  usePlaygroups,
+  useRenameGuest,
+  useRevokePlaygroupInvite,
+} from './hooks/playgroups';
+export type {
+  Guest,
+  Invite,
+  InviteCreated,
+  InviteJoinResult,
+  InvitePage,
+  Playgroup,
+  PlaygroupPage,
+  PlaygroupPlayer,
+  PlaygroupPlayerPage,
+  PlaygroupRole,
+} from './hooks/playgroups';
+export { gameKeys, useCreateGame, useCreatedGame } from './hooks/games';
+export type { Game, GameSeat, TrustMode } from './hooks/games';

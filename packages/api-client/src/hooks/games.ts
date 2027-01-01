@@ -1,6 +1,7 @@
 import {
   keepPreviousData,
   skipToken,
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -8,6 +9,7 @@ import {
 } from '@tanstack/react-query';
 import { useApiClient } from '../client-context';
 import type { components } from '../generated/schema';
+import { cursorPageOptions } from '../pagination';
 import { playgroupScopedKey, queryKey } from '../query-keys';
 
 export type Game = components['schemas']['GameOut'];
@@ -18,12 +20,50 @@ type GameJoin = components['schemas']['GameJoin'];
 export type JoinedGame = components['schemas']['GameJoinOut'];
 export type GameSummary = components['schemas']['GameSummaryOut'];
 export type GameResult = components['schemas']['GameResultOut'];
+export type GameHistoryItem = components['schemas']['GameHistoryItem'];
+export type GameHistoryPage = components['schemas']['GameHistoryPage'];
+
+/** The filters of the history list. `tz` is the IANA zone of the dates, both inclusive. */
+export interface GameHistoryFilters {
+  tz: string;
+  player_id?: string;
+  deck_id?: string;
+  /** A commander's `card_id`. */
+  commander?: string;
+  date_from?: string;
+  date_to?: string;
+}
 
 export const gameKeys = {
   /** `['games', 'detail', {gameId, playgroupId}]`: one game. */
   detail: (playgroupId: string, gameId: string) =>
     playgroupScopedKey('games', 'detail', playgroupId, { gameId }),
+  /** `['games', 'history', {...filters, playgroupId}]`: the cursor-paged history. */
+  history: (playgroupId: string, filters: GameHistoryFilters) =>
+    playgroupScopedKey('games', 'history', playgroupId, { ...filters }),
 };
+
+/** `GET /api/v1/games/history` (S-7.3.1): the playgroup's finished games, newest first. */
+export function useGameHistory(playgroupId: string, filters: GameHistoryFilters) {
+  const client = useApiClient();
+  return useInfiniteQuery({
+    meta: { errorToast: false }, // shown inline, with Retry
+    ...cursorPageOptions({
+      queryKey: gameKeys.history(playgroupId, filters),
+      fetchPage: (cursor, signal): Promise<GameHistoryPage> =>
+        client.GET('/api/v1/games/history', {
+          params: {
+            query: {
+              ...filters,
+              playgroup_id: playgroupId,
+              ...(cursor === null ? {} : { cursor }),
+            },
+          },
+          signal,
+        }),
+    }),
+  });
+}
 
 /**
  * `POST /api/v1/playgroups/{id}/games` (S-6.2.1): resolves to the new game in the lobby and keeps

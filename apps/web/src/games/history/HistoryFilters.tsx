@@ -1,0 +1,133 @@
+import type { GameHistoryItem, PlaygroupPlayer } from '@mtg-stats/api-client';
+import { FILTER_NAMES, type FilterName } from './filters';
+
+type Options = Map<string, string>;
+
+/**
+ * The choices of the three pickers. There is no deck list or card search endpoint yet, so decks
+ * and commanders (and former players) come from the games loaded so far.
+ */
+function optionsOf(games: readonly GameHistoryItem[], roster: readonly PlaygroupPlayer[]) {
+  const players: Options = new Map(roster.map((p) => [p.id, p.display_name]));
+  const decks: Options = new Map();
+  const commanders: Options = new Map();
+  for (const seat of games.flatMap((game) => game.seats)) {
+    if (seat.player.player_id) players.set(seat.player.player_id, seat.player.display_name);
+    if (seat.deck) decks.set(seat.deck.deck_id, seat.deck.name);
+    for (const { card_id, name } of seat.commanders) {
+      if (card_id) commanders.set(card_id, name);
+    }
+  }
+  return { players, decks, commanders };
+}
+
+function Picker({
+  label,
+  any,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  any: string;
+  value: string;
+  options: Options;
+  onChange: (value: string) => void;
+}) {
+  const sorted = [...options].sort(([, a], [, b]) => a.localeCompare(b));
+  // A filter from the URL stays visible even when its name has not been loaded.
+  if (value && !options.has(value)) sorted.push([value, `Selected ${label.toLowerCase()}`]);
+  return (
+    <label className="field">
+      {label}
+      <select
+        value={value}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+      >
+        <option value="">{any}</option>
+        {sorted.map(([id, name]) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export function HistoryFilters({
+  params,
+  games,
+  roster,
+  onChange,
+  onClear,
+}: {
+  params: URLSearchParams;
+  games: readonly GameHistoryItem[];
+  roster: readonly PlaygroupPlayer[];
+  onChange: (name: FilterName, value: string) => void;
+  onClear: () => void;
+}) {
+  const { players, decks, commanders } = optionsOf(games, roster);
+  const value = (name: FilterName) => params.get(name) ?? '';
+  const date = (name: 'date_from' | 'date_to', label: string) => (
+    <label className="field">
+      {label}
+      <input
+        type="date"
+        min="1970-01-01"
+        max="9998-12-31"
+        value={value(name)}
+        onChange={(event) => {
+          onChange(name, event.target.value);
+        }}
+      />
+    </label>
+  );
+  return (
+    <form
+      className="history-filters"
+      aria-label="Filter games"
+      onSubmit={(event) => {
+        event.preventDefault();
+      }}
+    >
+      <Picker
+        label="Player"
+        any="Any player"
+        value={value('player_id')}
+        options={players}
+        onChange={(next) => {
+          onChange('player_id', next);
+        }}
+      />
+      <Picker
+        label="Deck"
+        any="Any deck"
+        value={value('deck_id')}
+        options={decks}
+        onChange={(next) => {
+          onChange('deck_id', next);
+        }}
+      />
+      <Picker
+        label="Commander"
+        any="Any commander"
+        value={value('commander')}
+        options={commanders}
+        onChange={(next) => {
+          onChange('commander', next);
+        }}
+      />
+      {date('date_from', 'From')}
+      {date('date_to', 'To')}
+      {FILTER_NAMES.some((name) => params.has(name)) ? (
+        <button type="button" onClick={onClear}>
+          Clear filters
+        </button>
+      ) : null}
+    </form>
+  );
+}

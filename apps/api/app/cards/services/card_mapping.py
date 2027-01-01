@@ -28,6 +28,7 @@ CARD_COLUMNS = (
     "oversized",
     "reserved",
     "missing_since",
+    "default_printing_id",
 )
 FACE_KEYS = (
     "name",
@@ -96,4 +97,7 @@ def card_row(source: dict[str, Any]) -> Row | None:
         "oversized": bool(source.get("oversized", False)),
         "reserved": bool(source.get("reserved", False)),
         "missing_since": None,
+        # Scryfall's default printing: the one its ``oracle_cards`` entry describes. It is merged
+        # with the card, in the same transaction as the printing itself.
+        "default_printing_id": UUID(source["id"]) if source.get("id") else None,
     }

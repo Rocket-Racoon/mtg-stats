@@ -35,10 +35,11 @@ async def scryfall_daily_sync_job(ctx: dict[str, Any], *, force: bool = False) -
     """Run the bulk sync, then ask decks and brackets to re-check what any loaded run changed."""
     result = await run_bulk_sync(force=force)
     await _enqueue_follow_ups()
-    if result.oracle_run_id is None or result.cards is None:
+    if result.oracle_run_id is None and result.default_run_id is None:
         return {"status": "unchanged"}
     return {
         "status": "loaded",
-        "sync_run_id": str(result.oracle_run_id),
-        "cards": result.cards.counts,
+        "sync_run_id": str(result.oracle_run_id) if result.oracle_run_id else None,
+        "cards": result.cards.counts if result.cards else None,
+        "printings": result.printing_counts,
     }

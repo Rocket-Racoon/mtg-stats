@@ -103,19 +103,20 @@ class Scryfall:
     def __init__(self) -> None:
         self.files: dict[str, bytes] = {}
         self.version = 0
+        self.updated: dict[str, int] = {}
 
     def publish(self, kind: str, objects: Sequence[dict[str, Any]]) -> None:
         self.version += 1
+        self.updated[kind] = self.version
         lines = "".join(json.dumps(o) + "\n" for o in objects)
         self.files[kind] = gzip.compress(lines.encode(), mtime=0)
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.scryfall.com":
-            updated = (START + timedelta(days=self.version)).isoformat()
             data = [
                 {
                     "type": kind,
-                    "updated_at": updated,
+                    "updated_at": (START + timedelta(days=self.updated[kind])).isoformat(),
                     "jsonl_download_uri": f"https://data.scryfall.io/{kind}.jsonl.gz",
                     "compressed_size": len(body),
                 }
@@ -154,6 +155,8 @@ def scryfall() -> Scryfall:
 
 
 async def sync(scryfall: Scryfall, factory: Factory, **kwargs: Any) -> BulkSyncResult:
+    if "default_cards" not in scryfall.files:
+        scryfall.publish("default_cards", [])
     async with scryfall.client() as client:
         return await run_bulk_sync(client=client, session_factory=factory, **kwargs)
 

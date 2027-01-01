@@ -19,7 +19,7 @@ The server sets ``seq``, ``ts`` and ``actor``; whatever the client sent for them
 import logging
 import re
 import secrets
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -125,6 +125,11 @@ RejectCode = ReducerErrorCode | Literal["forbidden", "undo_window_expired"]
 
 Authorizer = Callable[[GameState, UUID | None, Mapping[str, Any]], RejectCode | None]
 """``(locked state, host_player_id, submission)`` to the code refusing it, or ``None``."""
+
+RevertAuthorizer = Callable[
+    [GameState, Mapping[str, Any], Sequence[Mapping[str, Any]]], RejectCode | None
+]
+"""``(locked state, submission, log)`` to the code refusing this ``event_reverted``, or ``None``."""
 
 
 @dataclass(frozen=True)
@@ -289,13 +294,21 @@ def _duplicate(game_id: UUID, stored: GameEvent, submission: Any, state: GameSta
 
 
 async def _revert(
-    session: AsyncSession, game_id: UUID, candidate: dict[str, Any]
+    session: AsyncSession,
+    game_id: UUID,
+    candidate: dict[str, Any],
+    state: GameState,
+    authorize_revert: RevertAuthorizer | None,
 ) -> GameState | Rejected:
     """The state after an ``event_reverted``, folded from the whole log (CONTRACT.md 6.5).
 
     Called with the game row locked.
     """
     log = [event.to_wire() for event in await read_events_since(session, game_id, 0)]
+    if authorize_revert is not None:
+        refused = authorize_revert(state, candidate, log)
+        if refused is not None:
+            return Rejected(refused)
     outcome = replay(initial_state(str(game_id)), [*log, candidate])
     if isinstance(outcome, ReplayError):
         if outcome.index < len(log):
@@ -312,6 +325,7 @@ async def append_event(
     actor: Actor,
     now: datetime | None = None,
     authorize: Authorizer | None = None,
+    authorize_revert: RevertAuthorizer | None = None,
 ) -> AppendResult:
     """Append one client event to the game's log, in the caller's transaction.
 
@@ -323,6 +337,8 @@ async def append_event(
     here from the seats at the table, with a secure RNG; one sent with it is replaced.
     ``authorize``, when given, decides under the game lock, against the same state the reducer
     will see, whether a new event may be submitted at all (a duplicate is answered without it).
+    ``authorize_revert`` then decides, under the same lock and with the whole log, which events an
+    ``event_reverted`` may target (S-6.6.2).
 
     **Server-authority boundary.** The server owns ``seq``, ``ts`` and ``actor``, so those three
     keys of the submission are dropped *before* the envelope is validated, whatever they hold.
@@ -399,7 +415,7 @@ async def append_event(
     stamp = _truncate_to_ms(now or datetime.now(UTC))
     candidate = _server_envelope(submission, seq=seq, stamp=stamp, actor=actor, state=state)
     if isinstance(candidate, dict) and candidate.get("type") == "event_reverted":
-        reverted = await _revert(session, game_id, candidate)
+        reverted = await _revert(session, game_id, candidate, state, authorize_revert)
         if isinstance(reverted, Rejected):
             return reverted
         new_state = reverted

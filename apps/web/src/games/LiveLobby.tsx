@@ -6,6 +6,7 @@ import { useToastStore } from '../ui/toasts';
 import { LobbyRoster, PlaygroupGuestIds } from './LobbyRoster';
 import { LobbySettings } from './LobbySettings';
 import { StartGame, type FirstPlayer } from './StartGame';
+import { useConnectionNotice } from './useConnectionNotice';
 import { useLiveGame, type LiveGame } from './useLiveGame';
 
 const PHASE_TEXT = {
@@ -18,10 +19,10 @@ const PHASE_TEXT = {
 
 const showRefused = () => useToastStore.getState().push('error', 'A change was not accepted.');
 
-function statusText(live: LiveGame): string | null {
-  if (live.status === 'connecting') return 'Connecting…';
-  if (live.status === 'offline') return 'Connection lost. Reconnecting…';
-  if (live.status !== 'closed') return null;
+function statusText(live: LiveGame, notice: string): string | null {
+  // Nothing on screen yet: say that it is coming.
+  if (!live.state && live.status !== 'closed' && live.status !== 'online') return 'Connecting…';
+  if (live.status !== 'closed') return notice || null;
   if (live.closeCode === SOCKET_CLOSE_CODES.unauthenticated) {
     return 'Your access to this game has expired.';
   }
@@ -56,6 +57,7 @@ export function LiveLobby({
   const [leaving, setLeaving] = useState<number | null>(null);
   const live = useLiveGame(gameId, guestToken);
   const { submit, rejection, dismissRejection } = live;
+  const notice = useConnectionNotice(live);
   const navigate = useNavigate();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -150,7 +152,7 @@ export function LiveLobby({
       <p role="status">
         {removed
           ? "You're no longer at this table."
-          : (statusText(live) ?? (phase ? PHASE_TEXT[phase] : null))}
+          : (statusText(live, notice) ?? (phase ? PHASE_TEXT[phase] : null))}
       </p>
       {live.state ? (
         <>

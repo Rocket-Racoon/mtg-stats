@@ -1,9 +1,19 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router';
-import { ApiError, useInvitePreview, useRegister } from '@mtg-stats/api-client';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import {
+  ApiError,
+  useDeadInviteMembership,
+  useInvitePreview,
+  useJoinWithInvite,
+  useRegister,
+  type InviteJoinResult,
+} from '@mtg-stats/api-client';
+import { errorMessage } from '../../errors/message';
+import { useActivePlaygroupStore } from '../../playgroups/active-store';
 import { useSession } from '../../session/session';
 import { tooManyAttemptsMessage } from '../../session/rate-limit';
 import { useSessionStore } from '../../session/store';
+import { SIGN_IN_PATH } from '../../session/sign-in';
 import {
   validateDisplayName,
   validateEmail,
@@ -24,7 +34,83 @@ function isInviteGone(error: unknown): boolean {
   );
 }
 
-/** `/invite/:token`: who invited you, a registration form and "Open in app" (S-2.1.6). */
+/** Makes the joined playgroup the active one and moves focus to the heading. */
+function useJoinedPlaygroup(playgroupId: string | undefined) {
+  const setActive = useActivePlaygroupStore((s) => s.setActive);
+  useEffect(() => {
+    if (!playgroupId) return;
+    setActive(playgroupId);
+    document.getElementById('page-title')?.focus();
+  }, [playgroupId, setActive]);
+}
+
+function InviteSection({ children }: { children: ReactNode }) {
+  return (
+    <section aria-labelledby="page-title" className="auth-page">
+      <h2 id="page-title" tabIndex={-1}>
+        Invite
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function InvalidInvite() {
+  return (
+    <InviteSection>
+      <p role="alert">{INVITE_INVALID_MESSAGE}</p>
+    </InviteSection>
+  );
+}
+
+function JoinedView({ result, token }: { result: InviteJoinResult; token: string }) {
+  const { name, id } = result.playgroup;
+  return (
+    <InviteSection>
+      <p role="status">
+        {result.already_member ? `You're already in ${name}.` : `You joined ${name}.`}
+      </p>
+      <p>
+        <Link to={`/playgroups/${id}`}>Go to {name}</Link>
+      </p>
+      <OpenInAppButton kind="invite" value={token} />
+    </InviteSection>
+  );
+}
+
+/** A signed-in visitor on a dead link: a member still hears "You're already in <P>". */
+function DeadInviteForMember({ token }: { token: string }) {
+  const membership = useDeadInviteMembership(token);
+  useJoinedPlaygroup(membership.data?.playgroup.id);
+  if (membership.data) return <JoinedView result={membership.data} token={token} />;
+  if (!membership.isError) {
+    return (
+      <InviteSection>
+        <p role="status">Loading invite…</p>
+      </InviteSection>
+    );
+  }
+  if (isInviteGone(membership.error)) return <InvalidInvite />;
+  return (
+    <InviteSection>
+      <p role="alert">{errorMessage(membership.error)}</p>
+      <button
+        type="button"
+        onClick={() => {
+          void membership.refetch();
+        }}
+      >
+        Retry
+      </button>
+    </InviteSection>
+  );
+}
+
+/**
+ * `/invite/:token`: who invited you and "Open in app". A signed-out visitor gets the
+ * registration form (S-2.1.6) and a way to sign in first; a signed-in user confirms
+ * "Join <playgroup>" (S-2.4.2).
+ */
 export function InvitePage() {
   const token = useParams()['*'] ?? '';
   const preview = useInvitePreview(token);
@@ -32,6 +118,11 @@ export function InvitePage() {
   const navigate = useNavigate();
   const { status } = useSession();
   const restoring = status === 'restoring';
+  // A successful registration signs in before it navigates away: keep showing the form then.
+  const signedIn = status === 'signed_in' && !register.isPending && !register.isSuccess;
+  const join = useJoinWithInvite();
+  const previewGone = preview.isError && isInviteGone(preview.error);
+  const joinedId = join.data?.playgroup.id;
   const [values, setValues] = useState<Record<Field, string>>({
     username: '',
     display_name: '',
@@ -49,6 +140,8 @@ export function InvitePage() {
   useEffect(() => {
     if (gone) document.getElementById('page-title')?.focus();
   }, [gone]);
+
+  useJoinedPlaygroup(joinedId);
 
   const set = (field: Field) => (value: string) => {
     setValues((current) => ({ ...current, [field]: value }));
@@ -129,14 +222,14 @@ export function InvitePage() {
     </h2>
   );
 
-  if (gone || (preview.isError && isInviteGone(preview.error))) {
-    return (
-      <section aria-labelledby="page-title" className="auth-page">
-        {heading}
-        <p role="alert">{INVITE_INVALID_MESSAGE}</p>
-      </section>
-    );
-  }
+  // First: once joined, a single-use invite previews as gone, which must not replace the answer.
+  if (signedIn && join.data) return <JoinedView result={join.data} token={token} />;
+
+  const joinGone = join.isError && isInviteGone(join.error);
+
+  if (signedIn && previewGone) return <DeadInviteForMember token={token} />;
+
+  if (gone || joinGone || previewGone) return <InvalidInvite />;
 
   if (preview.isError) {
     return (
@@ -167,10 +260,59 @@ export function InvitePage() {
     );
   }
 
+  const { inviter_display_name: inviter, playgroup_name: playgroupName } = preview.data;
+  const invitation = (
+    <p>
+      {inviter} invited you to join {playgroupName ?? 'their playgroup'}.
+    </p>
+  );
+
+  if (signedIn) {
+    return (
+      <section aria-labelledby="page-title" className="auth-page">
+        {heading}
+        {invitation}
+        {playgroupName ? (
+          <>
+            {join.isError ? (
+              <p role="alert" className="form-error">
+                {errorMessage(join.error)}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              aria-disabled={join.isPending}
+              onClick={() => {
+                if (!join.isPending) join.mutate(token);
+              }}
+            >
+              {join.isPending ? 'Joining…' : `Join ${playgroupName}`}
+            </button>
+          </>
+        ) : (
+          <p>
+            This invite is for creating a new account, and you are already signed in.{' '}
+            <Link to="/">Go to the home page</Link>
+          </p>
+        )}
+        <OpenInAppButton kind="invite" value={token} />
+      </section>
+    );
+  }
+
   return (
     <section aria-labelledby="page-title" className="auth-page">
       {heading}
-      <p>{preview.data.inviter_display_name} invited you to join their playgroup.</p>
+      {invitation}
+      {playgroupName && !restoring ? (
+        <p>
+          <Link
+            to={`${SIGN_IN_PATH}?next=${encodeURIComponent(`/invite/${encodeURIComponent(token)}`)}`}
+          >
+            Already have an account? Sign in to accept
+          </Link>
+        </p>
+      ) : null}
       <form onSubmit={onSubmit} noValidate>
         {formError ? (
           <p id="form-error" role="alert" className="form-error">

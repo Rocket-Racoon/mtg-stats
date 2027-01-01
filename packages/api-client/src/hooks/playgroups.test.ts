@@ -13,6 +13,9 @@ import {
   playgroupKeys,
   isScopedToPlaygroup,
   useCreatePlaygroup,
+  useCreatePlaygroupInvite,
+  usePlaygroupInvites,
+  useRevokePlaygroupInvite,
   useJoinWithInvite,
   usePlaygroup,
   usePlaygroupPlayers,
@@ -204,5 +207,43 @@ describe('useJoinWithInvite', () => {
     expect(urls).toEqual(['POST /api/v1/invites/join']);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: playgroupKeys.list() });
     expect(qc.getMutationCache().getAll()[0]!.meta).toMatchObject({ errorToast: false });
+  });
+});
+
+describe('playgroup invite hooks (S-2.4.2)', () => {
+  const page = { items: [], next_cursor: null };
+
+  it('lists under a playgroup-scoped key', async () => {
+    const { wrapper, urls } = setup(() => json(page));
+    const { result } = renderHook(() => usePlaygroupInvites('g1'), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(urls).toEqual(['GET /api/v1/playgroups/g1/invites']);
+    expect(playgroupKeys.invites('g1')).toEqual(['playgroups', 'invites', { playgroupId: 'g1' }]);
+  });
+
+  it('create and revoke POST to the playgroup and refresh the list', async () => {
+    const { wrapper, urls } = setup((request) =>
+      request.method === 'GET' ? json(page) : json({ id: 'i1' }, 201),
+    );
+    const { result } = renderHook(
+      () => ({
+        list: usePlaygroupInvites('g1'),
+        create: useCreatePlaygroupInvite('g1'),
+        revoke: useRevokePlaygroupInvite('g1'),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+    await act(async () => {
+      await result.current.create.mutateAsync({ max_uses: 1, expires_in_days: 7 });
+    });
+    await act(async () => {
+      await result.current.revoke.mutateAsync('i1');
+    });
+    expect(urls.filter((u) => !u.startsWith('GET'))).toEqual([
+      'POST /api/v1/playgroups/g1/invites',
+      'POST /api/v1/playgroups/g1/invites/i1/revoke',
+    ]);
+    expect(urls.filter((u) => u.startsWith('GET'))).toHaveLength(3);
   });
 });

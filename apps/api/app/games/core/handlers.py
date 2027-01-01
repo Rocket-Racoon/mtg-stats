@@ -1,6 +1,7 @@
 """The lobby, seat and turn handlers (S-6.1.6, CONTRACT.md 4.4), the life ones (S-6.1.3, 4.5),
 commander damage (S-6.1.4, 4.6) and poison, counters, commander cast, monarch and initiative
-(S-6.1.5, 4.7), group drain (S-6.1.7, 4.8) and the host's end request (S-6.7.1, 4.9).
+(S-6.1.5, 4.7), group drain (S-6.1.7, 4.8) the host's end request (S-6.7.1, 4.9)
+and the confirmed results (S-6.7.3, 4.10).
 
 Pure: no clock, randomness or I/O. A handler runs after steps 1 to 7 of section 6.2 and returns
 the first failure in this order (4.4.1, 4.5.1): payload shape, phase, seat references, then its own
@@ -665,6 +666,106 @@ def _game_end_requested(
     )
 
 
+_RESULTS: Final = ("win", "loss", "draw")
+
+
+def _parse_ranking(value: Any) -> list[tuple[int, int, str]] | None:
+    """The ``summary.seats`` of 4.10 as ``(seat, placement, result)``; ``None`` when malformed."""
+    if not isinstance(value, list) or not 1 <= len(value) <= MAX_SEATS:
+        return None
+    ranking: list[tuple[int, int, str]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            return None
+        seat, placement, result = item.get("seat"), item.get("placement"), item.get("result")
+        if not _is_seat_id(seat) or not _is_int(placement) or result not in _RESULTS:
+            return None
+        ranking.append((seat, cast(int, placement), cast(str, result)))
+    if len({seat for seat, _, _ in ranking}) != len(ranking):
+        return None
+    return ranking
+
+
+def _is_competition_ranking(placements: list[int]) -> bool:
+    """1, 2, 3, 3, 5...: a placement is the previous one (a tie) or the seat's 1-based position."""
+    previous = 0
+    for position, placement in enumerate(sorted(placements), start=1):
+        if placement != position and not (position > 1 and placement == previous):
+            return False
+        previous = placement
+    return True
+
+
+MAX_ROUND_COUNT: Final = 2**31 - 1
+"""The largest ``round_count`` of a summary: what the result column holds (4.10)."""
+
+_BLANK: Final = frozenset(
+    "\t\n\x0b\x0c\r \x85\xa0\u1680\u2028\u2029\u202f\u205f\u3000"
+    + "".join(map(chr, range(0x2000, 0x200B)))
+)
+"""Unicode ``White_Space``, listed because ``str.strip`` and JavaScript's ``trim`` differ."""
+
+
+def _is_valid_summary(summary: Any) -> bool:
+    """Section 4.10, check 1: the summary's shape and the consistency of its result."""
+    if not isinstance(summary, dict):
+        return False
+    draw = summary.get("no_winner")
+    condition = summary.get("win_condition")
+    note = summary.get("win_condition_note")
+    rounds = summary.get("round_count")
+    ranking = _parse_ranking(summary.get("seats"))
+    well_formed = (
+        isinstance(draw, bool)
+        and ranking is not None
+        and (condition is None or (isinstance(condition, str) and condition in WIN_CONDITION_CODES))
+        and (note is None or isinstance(note, str))
+        and _is_int(rounds)
+        and 1 <= cast(int, rounds) <= MAX_ROUND_COUNT
+    )
+    if not well_formed or ranking is None:
+        return False
+    first = [result for _, placement, result in ranking if placement == 1]
+    if not _is_competition_ranking([placement for _, placement, _ in ranking]) or any(
+        result != "loss" for _, placement, result in ranking if placement != 1
+    ):
+        return False
+    if draw:
+        return (
+            len(first) >= 2 and all(r == "draw" for r in first) and condition is None and not note
+        )
+    noted = any(char not in _BLANK for char in note or "")
+    return first == ["win"] and condition is not None and (condition != "other" or noted)
+
+
+def _game_ended(state: GameState, event: EventEnvelope, seq: int) -> GameState | ReducerError:
+    """Section 4.10: the host confirms the reviewed summary and the game is ``finished``."""
+    summary: Any = event.payload.get("summary")
+    if not _is_valid_summary(summary):
+        return _reject("invalid_payload")
+    if state.phase != "ending":
+        return _reject("invalid_phase")
+    ranking = cast(list[tuple[int, int, str]], _parse_ranking(summary["seats"]))
+    ranked = {seat for seat, _, _ in ranking}
+    present = _seat_ids(state)
+    if ranked - present:
+        return _reject("unknown_seat")
+    if present - ranked:
+        return _reject("invalid_payload")
+    return state.model_copy(
+        update={
+            "phase": "finished",
+            "active_seat": None,
+            "no_winner": summary["no_winner"],
+            "winner_seat": next((seat for seat, _, r in ranking if r == "win"), None),
+            "win_condition": summary.get("win_condition"),
+            "win_condition_note": summary.get("win_condition_note") or "",
+            "round": summary["round_count"],
+            "last_seq": seq,
+        }
+    )
+
+
 def _event_reverted(state: GameState, event: EventEnvelope, seq: int) -> ReducerError:
     """A revert has no effect without the log, so ``apply`` alone always rejects it (6.5).
 
@@ -696,5 +797,6 @@ HANDLERS: Final[Mapping[str, Handler]] = {
     "initiative_set": _initiative_set,
     "group_drain": _group_drain,
     "game_end_requested": _game_end_requested,
+    "game_ended": _game_ended,
 }
-"""The handlers of sections 4.4 to 4.9 and 6.5, by event type."""
+"""The handlers of sections 4.4 to 4.10 and 6.5, by event type."""

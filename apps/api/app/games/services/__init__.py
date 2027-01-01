@@ -3,7 +3,9 @@
 This is the pure game core (S-6.1.1): the reducer, the contract models and canonical JSON, and
 the event log (S-6.3.1): :func:`append_event` and the read functions, :func:`create_game`
 (S-6.2.1), :func:`join_by_code` (S-6.2.2), :func:`rebuild_state` (S-6.3.8),
-which repairs the snapshot from the log, and :func:`serve_game_room`, the WebSocket room (S-6.3.2).
+which repairs the snapshot from the log, :func:`serve_game_room`, the WebSocket room (S-6.3.2), the
+summary to review (S-6.7.2) and the saved results, :func:`get_game_result` and
+:func:`list_results` (S-6.7.4).
 """
 
 import app.playgroups.services  # noqa: F401  (``games.models`` has a foreign key to ``playgroups``)
@@ -71,7 +73,27 @@ from app.games.services.rebuild import (
     Rebuilt,
     rebuild_state,
 )
+from app.games.services.results import (
+    GameNotFinishedError,
+    GameResult,
+    ResultCommander,
+    ResultFilters,
+    SeatResultInfo,
+    get_game_result,
+    list_results,
+    read_result,
+    save_results,
+)
 from app.games.services.room import serve_game_room
+from app.games.services.summary import (
+    GameNotEndingError,
+    GameSummary,
+    SeatResult,
+    SummarySeat,
+    build_summary,
+    get_summary,
+    summarize,
+)
 
 __all__ = [
     "EVENT_TYPES",
@@ -92,8 +114,12 @@ __all__ = [
     "GameActorDep",
     "GameInfo",
     "GameLogCorruptError",
+    "GameNotEndingError",
+    "GameNotFinishedError",
+    "GameResult",
     "GameState",
     "GameStatus",
+    "GameSummary",
     "InvalidActorError",
     "InvalidJoinCodeError",
     "Joined",
@@ -105,15 +131,21 @@ __all__ = [
     "ReplayError",
     "ReplayOk",
     "ReplayResult",
+    "ResultCommander",
+    "ResultFilters",
     "Seat",
     "SeatInfo",
+    "SeatResult",
+    "SeatResultInfo",
     "Settings",
     "SpectateOnlyError",
     "StoredEvent",
+    "SummarySeat",
     "WireParseError",
     "append_event",
     "apply",
     "authenticate_game_token",
+    "build_summary",
     "canonical_bytes",
     "canonical_json",
     "create_game",
@@ -121,15 +153,21 @@ __all__ = [
     "format_ts",
     "get_event",
     "get_game_actor",
+    "get_game_result",
     "get_snapshot",
+    "get_summary",
     "guest_access_deadline",
     "initial_state",
     "issue_guest_token",
     "join_by_code",
+    "list_results",
     "loads_wire",
     "read_events_since",
+    "read_result",
     "rebuild_state",
     "reduce",
     "replay",
+    "save_results",
     "serve_game_room",
+    "summarize",
 ]

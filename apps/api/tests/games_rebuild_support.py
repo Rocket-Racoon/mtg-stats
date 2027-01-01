@@ -123,7 +123,7 @@ def elimination_steps() -> list[Step]:
     gets poison, energy, a commander cast, the monarch and the initiative), seat 2 is
     taken out by seat 1's ``life_changed`` (with a source), seat 4 concedes, ``turn_passed`` skips
     the eliminated seats, the host declares seat 3 out with a cause, one seat (1) is left, and
-    finally it concedes, which sets ``no_winner``.
+    finally it concedes, which sets ``no_winner``, and the host confirms a draw (``game_ended``).
     """
     return [
         *lobby_steps(),
@@ -148,6 +148,21 @@ def elimination_steps() -> list[Step]:
         ("life_changed", {"seat": 1, "delta": -2}),
         ("game_end_requested", {"winner_seat": 1, "win_condition": "combo"}),
         ("player_conceded", {"seat": 1}),
+        (
+            "game_ended",
+            {
+                "summary": {
+                    "no_winner": True,
+                    "round_count": 4,
+                    "seats": [
+                        {"seat": 1, "placement": 1, "result": "draw"},
+                        {"seat": 2, "placement": 4, "result": "loss"},
+                        {"seat": 3, "placement": 1, "result": "draw"},
+                        {"seat": 4, "placement": 3, "result": "loss"},
+                    ],
+                }
+            },
+        ),
     ]
 
 

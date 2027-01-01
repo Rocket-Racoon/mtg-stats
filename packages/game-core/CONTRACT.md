@@ -219,7 +219,7 @@ These rules are part of the contract so that the later stories implement them wi
 
 ### 4.4 Lobby, seat and turn handlers (S-6.1.6)
 
-These nine handlers replace the no-ops. Everything else in section 4 is still a no-op, except the three handlers of S-6.1.3 (4.5), the one of S-6.1.4 (4.6), the five of S-6.1.5 (4.7) the one of S-6.1.7 (4.8) and `game_end_requested` (4.9). They are pure (section 7): timestamps and random choices come in the payload.
+These nine handlers replace the no-ops. Everything else in section 4 is still a no-op, except the three handlers of S-6.1.3 (4.5), the one of S-6.1.4 (4.6), the five of S-6.1.5 (4.7) the one of S-6.1.7 (4.8) `game_end_requested` (4.9) and `game_ended` (4.10). They are pure (section 7): timestamps and random choices come in the payload.
 
 #### 4.4.1 Rules shared by the nine handlers
 
@@ -839,6 +839,23 @@ State change: `phase` `ending`; `no_winner`, `winner_seat`, `win_condition` and 
 
 **Vectors.** `accept-game-end-*` and `reject-game-end-requested-*`.
 
+### 4.10 `game_ended` (S-6.7.3)
+
+The host confirms the reviewed results. Who may send it is the server's rule (the host, 6.3).
+
+Payload: `summary`, an object with `no_winner` (boolean), `seats` (1 to 8 objects with `seat`, `placement` and `result`, one of `win`, `loss` or `draw`), `round_count` (an integer from 1 to 2147483647), `win_condition?` (a D5 code) and `win_condition_note?` (string). Unknown keys are ignored, in `summary` and in each seat.
+
+**Order of the checks.**
+
+1. **Payload** (`invalid_payload`): the shape above, no seat listed twice, and a consistent result. Placements are a competition ranking (1, 2, 3, 3; each is the previous one or its position). Every seat not placed 1st has result `loss`. With `no_winner` `true`: two or more seats placed 1st, each with `draw`, no `win_condition` and no note other than `""`. Otherwise: exactly one seat placed 1st, with `win`, a `win_condition`, and, when it is `other`, a note with at least one character outside Unicode `White_Space` (U+0009 to U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000).
+2. **Phase** (`invalid_phase`): `ending` only.
+3. A listed seat not at the table: `unknown_seat`.
+4. A seat of the table not listed: `invalid_payload`.
+
+State change: `phase` `finished`, `active_seat` `null`, `winner_seat` the `win` seat or `null`, `no_winner`, `win_condition` and `win_condition_note` from the summary (`null` and `""` when not given), and `round` the summary's `round_count`. Seats are not changed; the placements stay in the event and in the server's result rows.
+
+**Vectors.** `accept-game-ended-*` and `reject-game-ended-*`.
+
 ## 5. Canonical JSON
 
 Canonical JSON is the one byte-exact text form of a JSON value. It is used to compare states between the two reducers, in vectors, and for any hash or snapshot comparison. Both implementations MUST produce the same bytes for the same value.
@@ -923,7 +940,7 @@ The state before the first event comes from `initialState(game_id, settings?)` (
 7. `seq` (when present and valid) is not exactly `state.last_seq + 1`: `out_of_order`. With `seq` absent the event is applied as `last_seq + 1`.
 8. The type's handler runs, may return its own codes, and on success sets `last_seq` to the event's seq.
 
-The nine handlers of S-6.1.6 (`game_created`, `settings_changed`, `seat_joined`, `seat_left`, `seat_moved`, `deck_assigned`, `commanders_set`, `game_started`, `turn_passed`) follow section 4.4, the three of S-6.1.3 (`life_changed`, `player_conceded`, `player_eliminated`) follow section 4.5, the one of S-6.1.4 (`commander_damage`) follows section 4.6, the five of S-6.1.5 (`poison_changed`, `counter_changed`, `commander_cast`, `monarch_set`, `initiative_set`) follow section 4.7, the one of S-6.1.7 (`group_drain`) follows section 4.8, and `game_end_requested` follows 4.9. `event_reverted` follows 6.5. Every other handler is still a no-op that only sets `last_seq`, whatever the phase. **`game_closed` is a handler-level code, not a generic check in `apply`**: later stories (S-6.2.8, S-6.2.9, S-6.7.3) introduce it in their handlers. Until then an event is accepted in a `finished` or `abandoned` game.
+The nine handlers of S-6.1.6 (`game_created`, `settings_changed`, `seat_joined`, `seat_left`, `seat_moved`, `deck_assigned`, `commanders_set`, `game_started`, `turn_passed`) follow section 4.4, the three of S-6.1.3 (`life_changed`, `player_conceded`, `player_eliminated`) follow section 4.5, the one of S-6.1.4 (`commander_damage`) follows section 4.6, the five of S-6.1.5 (`poison_changed`, `counter_changed`, `commander_cast`, `monarch_set`, `initiative_set`) follow section 4.7, the one of S-6.1.7 (`group_drain`) follows section 4.8, `game_end_requested` follows 4.9 and `game_ended` follows 4.10. `event_reverted` follows 6.5. Every other handler is still a no-op that only sets `last_seq`, whatever the phase. **`game_closed` is a handler-level code, not a generic check in `apply`**: later stories (S-6.2.8, S-6.2.9, S-6.7.3) introduce it in their handlers. Until then an event is accepted in a `finished` or `abandoned` game.
 
 A fractional number can never be in a vector's accept path, because the state and the payloads hold integers only. Python's wire reader (5.6) rejects float tokens as `invalid_event` before `apply` is called; an in-memory Python `float` given to `apply` is `invalid_payload`.
 
@@ -1146,7 +1163,7 @@ A type that is covered only as an **applied prefix event of a rejecting vector**
 
 The shared conformance corpus for the validator and the coverage rule is `packages/game-core/vector-cases/` (format in its `README.md`): the TypeScript and Python suites both run every case there and must return exactly the messages it lists. A case states one list of messages (there are no alternative readings), and a suite fails if a case carries `alternatives` or `gap`.
 
-Reducer vectors are named `accept-*` (the events are accepted and the final state is compared) and `reject-*` (one event is rejected with a given code). They cover every envelope and payload rule of sections 2 and 6.2, including the check order (`reject-precedence-*`). `canonical-json*.json` hold the serializer cases, `initial-state*.json` the initial state, and `canonical-json-game-state.json` realistic full states as serialization cases (seats cannot be built through no-op handlers). `accept-all-registered-event-types*.json` apply every registered type in one legal log (a lobby with seats, the start, then the types whose handlers are still no-ops), which satisfies the coverage rule of 8.4. When handlers gain behaviour, such a vector must still apply every type successfully, or the coverage rule fails. The S-6.1.6 vectors are named `accept-<event type>-*` and `reject-<event type>-*` with the type's underscores written as hyphens (`accept-seat-moved-*`, `reject-game-started-*`); each one starts from an empty lobby and builds its seats with `seat_joined`. The S-6.1.3 vectors follow the same naming (`accept-life-changed-*`, `reject-player-conceded-*`, 4.5.6). The S-6.1.4 vectors follow the same naming (`accept-commander-damage-*`, `reject-commander-damage-*`, 4.6), and so do the S-6.1.5 vectors (`accept-poison-changed-*`, `reject-counter-changed-*`, `accept-commander-cast-*`, `accept-monarch-set-*`, `accept-initiative-set-*`, 4.7), with `accept-hand-off-*` for the hand-off of 4.5.2, and so do the S-6.1.7 vectors (`accept-group-drain-*`, `reject-group-drain-*`, 4.8). `accept-all-registered-event-types*.json` give `life_changed`, `player_conceded`, `player_eliminated`, `commander_damage`, `poison_changed`, `counter_changed`, `commander_cast`, `monarch_set`, `initiative_set` and `group_drain` real payloads, revert the last no-op event with `event_reverted`, give `game_end_requested` a requested draw, and apply the 8 other types that are still no-ops with an empty payload.
+Reducer vectors are named `accept-*` (the events are accepted and the final state is compared) and `reject-*` (one event is rejected with a given code). They cover every envelope and payload rule of sections 2 and 6.2, including the check order (`reject-precedence-*`). `canonical-json*.json` hold the serializer cases, `initial-state*.json` the initial state, and `canonical-json-game-state.json` realistic full states as serialization cases (seats cannot be built through no-op handlers). `accept-all-registered-event-types*.json` apply every registered type in one legal log (a lobby with seats, the start, then the types whose handlers are still no-ops), which satisfies the coverage rule of 8.4. When handlers gain behaviour, such a vector must still apply every type successfully, or the coverage rule fails. The S-6.1.6 vectors are named `accept-<event type>-*` and `reject-<event type>-*` with the type's underscores written as hyphens (`accept-seat-moved-*`, `reject-game-started-*`); each one starts from an empty lobby and builds its seats with `seat_joined`. The S-6.1.3 vectors follow the same naming (`accept-life-changed-*`, `reject-player-conceded-*`, 4.5.6). The S-6.1.4 vectors follow the same naming (`accept-commander-damage-*`, `reject-commander-damage-*`, 4.6), and so do the S-6.1.5 vectors (`accept-poison-changed-*`, `reject-counter-changed-*`, `accept-commander-cast-*`, `accept-monarch-set-*`, `accept-initiative-set-*`, 4.7), with `accept-hand-off-*` for the hand-off of 4.5.2, and so do the S-6.1.7 vectors (`accept-group-drain-*`, `reject-group-drain-*`, 4.8). `accept-all-registered-event-types*.json` give `life_changed`, `player_conceded`, `player_eliminated`, `commander_damage`, `poison_changed`, `counter_changed`, `commander_cast`, `monarch_set`, `initiative_set` and `group_drain` real payloads, revert the last no-op event with `event_reverted`, give `game_end_requested` a requested draw and `game_ended` its confirmed results, and apply the 7 other types that are still no-ops with an empty payload.
 
 ## 9. Game socket messages
 

@@ -3,6 +3,7 @@ import { commanderDamage } from './commander-damage';
 import { commanderCast, counterChanged, poisonChanged } from './counters';
 import type { Handler } from './handler-utils';
 import { gameEndRequested } from './end-request';
+import { gameEnded } from './game-ended';
 import { groupDrain } from './group-drain';
 import { initiativeSet, monarchSet } from './holders';
 import { lifeChanged, playerConceded, playerEliminated } from './life';
@@ -62,6 +63,7 @@ const HANDLERS: Readonly<Record<EventType, Handler>> = {
   initiative_set: initiativeSet,
   group_drain: groupDrain,
   game_end_requested: gameEndRequested,
+  game_ended: gameEnded,
   player_conceded: playerConceded,
   player_eliminated: playerEliminated,
   event_reverted: eventReverted,

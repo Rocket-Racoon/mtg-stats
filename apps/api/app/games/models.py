@@ -1,7 +1,7 @@
 """ORM models of the ``games`` domain: ``Game``, ``GameSeat`` and ``GameEvent``.
 
 S-6.3.1 created the ``games`` table for the event-log append path; S-6.2.1 added the status, the
-settings, the host, the short code and ``GameSeat``. Results arrive with later stories. The
+settings, the host, the short code and ``GameSeat``; S-6.7.4 added the result columns. The
 status and settings columns mirror ``games.state`` and are written together with it; ``state``
 (and behind it the log) is the truth.
 
@@ -22,8 +22,10 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     Index,
+    Integer,
     SmallInteger,
     String,
+    Text,
     UniqueConstraint,
     text,
 )
@@ -95,6 +97,14 @@ class Game(IdMixin, TimestampMixin, Base):
     short_code: Mapped[str] = mapped_column(
         String(SHORT_CODE_LENGTH), default="", server_default=""
     )
+    # Results (S-6.7.4): written once, in the transaction of ``game_ended``; empty until then.
+    ended_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
+    round_count: Mapped[int | None] = mapped_column(Integer, default=None)
+    """The game's turn count (D4); individual turns stay in the event log."""
+    duration_seconds: Mapped[int | None] = mapped_column(Integer, default=None)
+    no_winner: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    win_condition: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    win_condition_note: Mapped[str] = mapped_column(Text, default="", server_default="")
 
 
 class GameSeat(IdMixin, Base):
@@ -114,6 +124,19 @@ class GameSeat(IdMixin, Base):
     # A signed-in user who joined by code without being a member of the playgroup (S-6.2.2);
     # S-6.7.7 offers to invite them after the game.
     non_member: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Results (S-6.7.4), empty until the game is ``finished``.
+    placement: Mapped[int | None] = mapped_column(SmallInteger, default=None)
+    result: Mapped[str] = mapped_column(String(4), default="", server_default="")
+    seat_position: Mapped[int | None] = mapped_column(SmallInteger, default=None)
+    """Turn position from the first player, 1-based, in the final seat order (D9)."""
+    elimination_reason: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    eliminated_by_seat: Mapped[int | None] = mapped_column(SmallInteger, default=None)
+    eliminated_round: Mapped[int | None] = mapped_column(Integer, default=None)
+    # No foreign key: it is the id the log carries, which the reducer does not check.
+    deck_version_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), default=None)
+    commanders: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
 
 
 class GameEvent(IdMixin, Base):

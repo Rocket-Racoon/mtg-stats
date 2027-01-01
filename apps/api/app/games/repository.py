@@ -15,8 +15,8 @@ pending), so neither can write its audit row today.
 ``tests/architecture/test_game_events_append_only.py`` enforces that list and that no other
 module issues UPDATE or DELETE against ``game_events``. The rest of this module touches the
 ``games`` table (:func:`lock_game`, :func:`get_game`, :func:`add_game`, :func:`save_snapshot`,
-:func:`sync_state_columns`, :func:`find_open_by_code`) and ``game_seats`` (:func:`add_seat`,
-:func:`remove_seat`).
+:func:`sync_state_columns`, :func:`find_open_by_code`, :func:`finished_games`) and
+``game_seats`` (:func:`add_seat`, :func:`remove_seat`, :func:`seats_of`).
 
 Lock order (about *explicit* row locks; the implicit ``FOR KEY SHARE`` of foreign key checks does
 not conflict with ``FOR NO KEY UPDATE``): a transaction locks the game row (``lock_game``) after
@@ -30,6 +30,7 @@ The audited operations must set it with ``set_config(..., 'on', true)`` (``is_lo
 scope), so it can never stay on in a pooled connection.
 """
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, NoReturn
 from uuid import UUID
@@ -56,6 +57,43 @@ async def remove_seat(session: AsyncSession, game_id: UUID, seat: int) -> None:
     await session.execute(
         delete(GameSeat).where(GameSeat.game_id == game_id, GameSeat.seat == seat)
     )
+
+
+async def seats_of(session: AsyncSession, game_ids: Sequence[UUID]) -> list[GameSeat]:
+    """The seat rows of these games, by game and seat, in one query."""
+    result = await session.execute(
+        select(GameSeat)
+        .where(GameSeat.game_id.in_(game_ids))
+        .order_by(GameSeat.game_id, GameSeat.seat)
+        .execution_options(populate_existing=True)
+    )
+    return list(result.scalars())
+
+
+async def finished_games(
+    session: AsyncSession,
+    playgroup_id: UUID,
+    *,
+    player_id: UUID | None = None,
+    ended_from: datetime | None = None,
+    ended_before: datetime | None = None,
+) -> list[Game]:
+    """The playgroup's ``finished`` games, oldest first; abandoned and open ones never match."""
+    statement = (
+        select(Game)
+        .where(Game.playgroup_id == playgroup_id, Game.status == "finished")
+        .order_by(Game.ended_at, Game.id)
+        .execution_options(populate_existing=True)
+    )
+    if player_id is not None:
+        statement = statement.where(
+            Game.id.in_(select(GameSeat.game_id).where(GameSeat.player_id == player_id))
+        )
+    if ended_from is not None:
+        statement = statement.where(Game.ended_at >= ended_from)
+    if ended_before is not None:
+        statement = statement.where(Game.ended_at < ended_before)
+    return list((await session.execute(statement)).scalars())
 
 
 async def find_open_by_code(session: AsyncSession, short_code: str) -> Game | None:

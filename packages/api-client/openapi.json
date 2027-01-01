@@ -346,6 +346,90 @@
         "title": "GameOut",
         "type": "object"
       },
+      "GameResultOut": {
+        "description": "The saved results of a finished game. Empty strings mean \"none\".",
+        "properties": {
+          "commander_damage_threshold": {
+            "title": "Commander Damage Threshold",
+            "type": "integer"
+          },
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "integer"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "title": "Ended At",
+            "type": "string"
+          },
+          "game_id": {
+            "format": "uuid",
+            "title": "Game Id",
+            "type": "string"
+          },
+          "no_winner": {
+            "title": "No Winner",
+            "type": "boolean"
+          },
+          "playgroup_id": {
+            "format": "uuid",
+            "title": "Playgroup Id",
+            "type": "string"
+          },
+          "poison_threshold": {
+            "title": "Poison Threshold",
+            "type": "integer"
+          },
+          "round_count": {
+            "title": "Round Count",
+            "type": "integer"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/SeatResultOut"
+            },
+            "title": "Seats",
+            "type": "array"
+          },
+          "starting_life": {
+            "title": "Starting Life",
+            "type": "integer"
+          },
+          "trust_mode": {
+            "enum": [
+              "casual",
+              "strict"
+            ],
+            "title": "Trust Mode",
+            "type": "string"
+          },
+          "win_condition": {
+            "title": "Win Condition",
+            "type": "string"
+          },
+          "win_condition_note": {
+            "title": "Win Condition Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "game_id",
+          "playgroup_id",
+          "ended_at",
+          "round_count",
+          "duration_seconds",
+          "no_winner",
+          "win_condition",
+          "win_condition_note",
+          "starting_life",
+          "commander_damage_threshold",
+          "poison_threshold",
+          "trust_mode",
+          "seats"
+        ],
+        "title": "GameResultOut",
+        "type": "object"
+      },
       "GameSeatOut": {
         "description": "A taken seat.",
         "properties": {
@@ -369,6 +453,90 @@
           "name"
         ],
         "title": "GameSeatOut",
+        "type": "object"
+      },
+      "GameSummaryOut": {
+        "description": "The auto-filled results of a game in ``ending``.",
+        "properties": {
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "integer"
+          },
+          "no_winner": {
+            "title": "No Winner",
+            "type": "boolean"
+          },
+          "round_count": {
+            "description": "The game's turn count.",
+            "title": "Round Count",
+            "type": "integer"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/SummarySeatOut"
+            },
+            "title": "Seats",
+            "type": "array"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SummarySettingsOut"
+          },
+          "turn_count": {
+            "description": "Individual turns, for reference.",
+            "title": "Turn Count",
+            "type": "integer"
+          },
+          "win_condition": {
+            "anyOf": [
+              {
+                "enum": [
+                  "combat_damage",
+                  "commander_damage",
+                  "combo",
+                  "alternate_win",
+                  "poison",
+                  "mill",
+                  "life_drain",
+                  "concession",
+                  "last_standing",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Condition"
+          },
+          "win_condition_note": {
+            "title": "Win Condition Note",
+            "type": "string"
+          },
+          "winner_seat": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Winner Seat"
+          }
+        },
+        "required": [
+          "no_winner",
+          "winner_seat",
+          "win_condition",
+          "win_condition_note",
+          "round_count",
+          "turn_count",
+          "duration_seconds",
+          "settings",
+          "seats"
+        ],
+        "title": "GameSummaryOut",
         "type": "object"
       },
       "GuestCreate": {
@@ -1422,6 +1590,261 @@
           "display_name"
         ],
         "title": "RegisterRequest",
+        "type": "object"
+      },
+      "ResultCommanderOut": {
+        "description": "A commander as it was played.",
+        "properties": {
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_id",
+          "name"
+        ],
+        "title": "ResultCommanderOut",
+        "type": "object"
+      },
+      "SeatResultOut": {
+        "description": "One seat's saved result.",
+        "properties": {
+          "commanders": {
+            "items": {
+              "$ref": "#/components/schemas/ResultCommanderOut"
+            },
+            "title": "Commanders",
+            "type": "array"
+          },
+          "deck_version_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck Version Id"
+          },
+          "eliminated_by_seat": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eliminated By Seat"
+          },
+          "eliminated_round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eliminated Round"
+          },
+          "elimination_reason": {
+            "title": "Elimination Reason",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "non_member": {
+            "title": "Non Member",
+            "type": "boolean"
+          },
+          "placement": {
+            "title": "Placement",
+            "type": "integer"
+          },
+          "player_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Id"
+          },
+          "result": {
+            "enum": [
+              "win",
+              "loss",
+              "draw"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "seat": {
+            "title": "Seat",
+            "type": "integer"
+          },
+          "seat_position": {
+            "title": "Seat Position",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seat",
+          "player_id",
+          "name",
+          "non_member",
+          "placement",
+          "result",
+          "seat_position",
+          "elimination_reason",
+          "eliminated_by_seat",
+          "eliminated_round",
+          "deck_version_id",
+          "commanders"
+        ],
+        "title": "SeatResultOut",
+        "type": "object"
+      },
+      "SummarySeatOut": {
+        "description": "One seat of the proposed results.",
+        "properties": {
+          "eliminated_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eliminated By"
+          },
+          "eliminated_round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eliminated Round"
+          },
+          "elimination_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "life",
+                  "commander_damage",
+                  "poison",
+                  "concession",
+                  "declared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elimination Reason"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "placement": {
+            "title": "Placement",
+            "type": "integer"
+          },
+          "player_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Id"
+          },
+          "result": {
+            "enum": [
+              "win",
+              "loss",
+              "draw"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "seat": {
+            "title": "Seat",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seat",
+          "player_id",
+          "name",
+          "placement",
+          "result",
+          "elimination_reason",
+          "eliminated_by",
+          "eliminated_round"
+        ],
+        "title": "SummarySeatOut",
+        "type": "object"
+      },
+      "SummarySettingsOut": {
+        "description": "The settings the game was played with.",
+        "properties": {
+          "commander_damage_threshold": {
+            "title": "Commander Damage Threshold",
+            "type": "integer"
+          },
+          "poison_threshold": {
+            "title": "Poison Threshold",
+            "type": "integer"
+          },
+          "starting_life": {
+            "title": "Starting Life",
+            "type": "integer"
+          },
+          "trust_mode": {
+            "enum": [
+              "casual",
+              "strict"
+            ],
+            "title": "Trust Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "starting_life",
+          "commander_damage_threshold",
+          "poison_threshold",
+          "trust_mode"
+        ],
+        "title": "SummarySettingsOut",
         "type": "object"
       },
       "TokenResponse": {
@@ -2577,6 +3000,264 @@
           }
         ],
         "summary": "Join a game by short code",
+        "tags": [
+          "games"
+        ]
+      }
+    },
+    "/api/v1/games/{game_id}/result": {
+      "get": {
+        "description": "The saved results, for the players, the host and active members of the playgroup.\n\nErrors: 404 `not_found` (no such game, or the caller may not see it); 409\n`game_not_finished`.",
+        "operationId": "games_game_result",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Game Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameResultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "The saved results of a finished game",
+        "tags": [
+          "games"
+        ]
+      }
+    },
+    "/api/v1/games/{game_id}/summary": {
+      "get": {
+        "description": "The proposed results of a game in `ending`, for the host and seated players (guests too).\n\nErrors: 404 `not_found` (no such game, or the caller takes no part in it); 409\n`game_not_ending`.",
+        "operationId": "games_game_summary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Game Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "The auto-filled results to review",
         "tags": [
           "games"
         ]

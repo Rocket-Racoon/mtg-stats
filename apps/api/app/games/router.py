@@ -6,6 +6,7 @@ messages are described in ``app.games.socket_schemas``.
 """
 
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, Request, WebSocket
 
@@ -14,7 +15,15 @@ from app.core.db import SessionDep
 from app.core.rate_limit import client_ip
 from app.core.websocket import SocketSessionsDep, SocketTimingDep
 from app.games import services
-from app.games.schemas import GameCreate, GameJoin, GameJoinOut, GameOut, GameSeatOut
+from app.games.schemas import (
+    GameCreate,
+    GameJoin,
+    GameJoinOut,
+    GameOut,
+    GameResultOut,
+    GameSeatOut,
+    GameSummaryOut,
+)
 from app.playgroups import services as playgroup_services
 
 router = APIRouter(prefix="/playgroups", tags=["games"])
@@ -87,6 +96,30 @@ async def join_game(
         display_name=body.display_name,
     )
     return GameJoinOut.model_validate(joined, from_attributes=True)
+
+
+@join_router.get("/{game_id}/summary", summary="The auto-filled results to review")
+async def game_summary(
+    game_id: UUID, actor: services.GameActorDep, session: SessionDep
+) -> GameSummaryOut:
+    """The proposed results of a game in `ending`, for the host and seated players (guests too).
+
+    Errors: 404 `not_found` (no such game, or the caller takes no part in it); 409
+    `game_not_ending`.
+    """
+    return GameSummaryOut.model_validate(await services.get_summary(session, actor))
+
+
+@join_router.get("/{game_id}/result", summary="The saved results of a finished game")
+async def game_result(
+    game_id: UUID, actor: services.GameActorDep, session: SessionDep
+) -> GameResultOut:
+    """The saved results, for the players, the host and active members of the playgroup.
+
+    Errors: 404 `not_found` (no such game, or the caller may not see it); 409
+    `game_not_finished`.
+    """
+    return GameResultOut.model_validate(await services.read_result(session, actor))
 
 
 @socket_router.websocket("/ws/games/{game_id}")

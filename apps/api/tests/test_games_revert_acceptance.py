@@ -131,7 +131,10 @@ async def test_a_rejected_revert_writes_nothing(
 
 async def test_game_ended_is_not_revertible(app_schema: AsyncSession) -> None:
     game_id = await started_game(app_schema)
-    ended = await ok(app_schema, game_id, "game_ended", summary={})
+    await ok(app_schema, game_id, "game_end_requested", no_winner=True)
+    seats = [{"seat": seat, "placement": 1, "result": "draw"} for seat in (1, 2, 3, 4)]
+    summary = {"no_winner": True, "round_count": 1, "seats": seats}
+    ended = await ok(app_schema, game_id, "game_ended", summary=summary)
 
     result = await send(app_schema, game_id, "event_reverted", target_seq=ended.event.seq)
 

@@ -523,7 +523,24 @@ describe('criterion 4: an eliminated seat takes no event, except a revert or a h
       payloads: [{ winner_seat: 2, win_condition: 'combo' }],
       code: 'seat_eliminated',
     },
-    game_ended: { kind: 'pending', payloads: [{ summary: {} }], code: 'ok' },
+    game_ended: {
+      kind: 'phase', // only in ``ending`` (4.10)
+      payloads: [
+        {
+          summary: {
+            no_winner: false,
+            win_condition: 'combo',
+            round_count: 1,
+            seats: [1, 2, 3, 4].map((seat) => ({
+              seat,
+              placement: seat === 1 ? 1 : 2,
+              result: seat === 1 ? 'win' : 'loss',
+            })),
+          },
+        },
+      ],
+      code: 'invalid_phase',
+    },
     game_abandoned: { kind: 'pending', payloads: [{ reason: 'host' }], code: 'ok' },
     game_resumed: { kind: 'pending', payloads: [{}], code: 'ok' },
     // Not blocked by the eliminated seat: without the log nothing is revertible (6.5).

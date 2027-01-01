@@ -9,8 +9,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.games.core.contract import SETTING_RANGES, TrustMode
-from app.games.services import GameStatus
+from app.games.core.contract import SETTING_RANGES, EliminationReason, TrustMode, WinCondition
+from app.games.services import GameStatus, SeatResult
 
 
 class GameCreate(BaseModel):
@@ -93,3 +93,93 @@ class GameOut(BaseModel):
     seats: list[GameSeatOut]
     last_seq: int
     created_at: datetime
+
+
+class SummarySeatOut(BaseModel):
+    """One seat of the proposed results."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    seat: int
+    player_id: str | None
+    name: str
+    placement: int
+    result: SeatResult
+    elimination_reason: EliminationReason | None
+    eliminated_by: int | None
+    eliminated_round: int | None
+
+
+class SummarySettingsOut(BaseModel):
+    """The settings the game was played with."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    starting_life: int
+    commander_damage_threshold: int
+    poison_threshold: int
+    trust_mode: TrustMode
+
+
+class GameSummaryOut(BaseModel):
+    """The auto-filled results of a game in ``ending``."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    no_winner: bool
+    winner_seat: int | None
+    win_condition: WinCondition | None
+    win_condition_note: str
+    round_count: int = Field(description="The game's turn count.")
+    turn_count: int = Field(description="Individual turns, for reference.")
+    duration_seconds: int
+    settings: SummarySettingsOut
+    seats: list[SummarySeatOut]
+
+
+class ResultCommanderOut(BaseModel):
+    """A commander as it was played."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    card_id: str | None
+    name: str
+
+
+class SeatResultOut(BaseModel):
+    """One seat's saved result."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    seat: int
+    player_id: UUID | None
+    name: str
+    non_member: bool
+    placement: int
+    result: SeatResult
+    seat_position: int
+    elimination_reason: str
+    eliminated_by_seat: int | None
+    eliminated_round: int | None
+    deck_version_id: UUID | None
+    commanders: list[ResultCommanderOut]
+
+
+class GameResultOut(BaseModel):
+    """The saved results of a finished game. Empty strings mean "none"."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    game_id: UUID
+    playgroup_id: UUID
+    ended_at: datetime
+    round_count: int
+    duration_seconds: int
+    no_winner: bool
+    win_condition: str
+    win_condition_note: str
+    starting_life: int
+    commander_damage_threshold: int
+    poison_threshold: int
+    trust_mode: TrustMode
+    seats: list[SeatResultOut]

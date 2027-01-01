@@ -534,7 +534,23 @@ ROWS: dict[str, tuple[str, list[dict[str, Any]], str]] = {
         [{"winner_seat": 2, "win_condition": "combo"}],
         "seat_eliminated",
     ),
-    "game_ended": ("pending", [{"summary": {}}], "ok"),
+    "game_ended": (  # only in ``ending`` (4.10)
+        "phase",
+        [
+            {
+                "summary": {
+                    "no_winner": False,
+                    "win_condition": "combo",
+                    "round_count": 1,
+                    "seats": [
+                        {"seat": n, "placement": 1 if n == 1 else 2, "result": r}
+                        for n, r in enumerate(("win", "loss", "loss", "loss"), start=1)
+                    ],
+                }
+            }
+        ],
+        "invalid_phase",
+    ),
     "game_abandoned": ("pending", [{"reason": "host"}], "ok"),
     "game_resumed": ("pending", [{}], "ok"),
     # Not blocked by the eliminated seat: without the log nothing is revertible (6.5).

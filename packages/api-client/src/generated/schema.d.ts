@@ -187,6 +187,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/games/{game_id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The saved results of a finished game
+         * @description The saved results, for the players, the host and active members of the playgroup.
+         *
+         *     Errors: 404 `not_found` (no such game, or the caller may not see it); 409
+         *     `game_not_finished`.
+         */
+        get: operations["games_game_result"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/games/{game_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The auto-filled results to review
+         * @description The proposed results of a game in `ending`, for the host and seated players (guests too).
+         *
+         *     Errors: 404 `not_found` (no such game, or the caller takes no part in it); 409
+         *     `game_not_ending`.
+         */
+        get: operations["games_game_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/games/join": {
         parameters: {
             query?: never;
@@ -895,6 +941,50 @@ export interface components {
             trust_mode: "casual" | "strict";
         };
         /**
+         * GameResultOut
+         * @description The saved results of a finished game. Empty strings mean "none".
+         */
+        GameResultOut: {
+            /** Commander Damage Threshold */
+            commander_damage_threshold: number;
+            /** Duration Seconds */
+            duration_seconds: number;
+            /**
+             * Ended At
+             * Format: date-time
+             */
+            ended_at: string;
+            /**
+             * Game Id
+             * Format: uuid
+             */
+            game_id: string;
+            /** No Winner */
+            no_winner: boolean;
+            /**
+             * Playgroup Id
+             * Format: uuid
+             */
+            playgroup_id: string;
+            /** Poison Threshold */
+            poison_threshold: number;
+            /** Round Count */
+            round_count: number;
+            /** Seats */
+            seats: components["schemas"]["SeatResultOut"][];
+            /** Starting Life */
+            starting_life: number;
+            /**
+             * Trust Mode
+             * @enum {string}
+             */
+            trust_mode: "casual" | "strict";
+            /** Win Condition */
+            win_condition: string;
+            /** Win Condition Note */
+            win_condition_note: string;
+        };
+        /**
          * GameSeatOut
          * @description A taken seat.
          */
@@ -908,6 +998,35 @@ export interface components {
             player_id: string;
             /** Seat */
             seat: number;
+        };
+        /**
+         * GameSummaryOut
+         * @description The auto-filled results of a game in ``ending``.
+         */
+        GameSummaryOut: {
+            /** Duration Seconds */
+            duration_seconds: number;
+            /** No Winner */
+            no_winner: boolean;
+            /**
+             * Round Count
+             * @description The game's turn count.
+             */
+            round_count: number;
+            /** Seats */
+            seats: components["schemas"]["SummarySeatOut"][];
+            settings: components["schemas"]["SummarySettingsOut"];
+            /**
+             * Turn Count
+             * @description Individual turns, for reference.
+             */
+            turn_count: number;
+            /** Win Condition */
+            win_condition: ("combat_damage" | "commander_damage" | "combo" | "alternate_win" | "poison" | "mill" | "life_drain" | "concession" | "last_standing" | "other") | null;
+            /** Win Condition Note */
+            win_condition_note: string;
+            /** Winner Seat */
+            winner_seat: number | null;
         };
         /**
          * GuestCreate
@@ -1494,6 +1613,91 @@ export interface components {
             password: string;
             /** Username */
             username: string;
+        };
+        /**
+         * ResultCommanderOut
+         * @description A commander as it was played.
+         */
+        ResultCommanderOut: {
+            /** Card Id */
+            card_id: string | null;
+            /** Name */
+            name: string;
+        };
+        /**
+         * SeatResultOut
+         * @description One seat's saved result.
+         */
+        SeatResultOut: {
+            /** Commanders */
+            commanders: components["schemas"]["ResultCommanderOut"][];
+            /** Deck Version Id */
+            deck_version_id: string | null;
+            /** Eliminated By Seat */
+            eliminated_by_seat: number | null;
+            /** Eliminated Round */
+            eliminated_round: number | null;
+            /** Elimination Reason */
+            elimination_reason: string;
+            /** Name */
+            name: string;
+            /** Non Member */
+            non_member: boolean;
+            /** Placement */
+            placement: number;
+            /** Player Id */
+            player_id: string | null;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "win" | "loss" | "draw";
+            /** Seat */
+            seat: number;
+            /** Seat Position */
+            seat_position: number;
+        };
+        /**
+         * SummarySeatOut
+         * @description One seat of the proposed results.
+         */
+        SummarySeatOut: {
+            /** Eliminated By */
+            eliminated_by: number | null;
+            /** Eliminated Round */
+            eliminated_round: number | null;
+            /** Elimination Reason */
+            elimination_reason: ("life" | "commander_damage" | "poison" | "concession" | "declared") | null;
+            /** Name */
+            name: string;
+            /** Placement */
+            placement: number;
+            /** Player Id */
+            player_id: string | null;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "win" | "loss" | "draw";
+            /** Seat */
+            seat: number;
+        };
+        /**
+         * SummarySettingsOut
+         * @description The settings the game was played with.
+         */
+        SummarySettingsOut: {
+            /** Commander Damage Threshold */
+            commander_damage_threshold: number;
+            /** Poison Threshold */
+            poison_threshold: number;
+            /** Starting Life */
+            starting_life: number;
+            /**
+             * Trust Mode
+             * @enum {string}
+             */
+            trust_mode: "casual" | "strict";
         };
         /**
          * TokenResponse
@@ -2259,6 +2463,212 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    games_game_result: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameResultOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    games_game_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameSummaryOut"];
                 };
             };
             /** @description Unauthorized */

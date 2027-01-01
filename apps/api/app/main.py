@@ -17,6 +17,7 @@ from app.core.openapi import document_guest_token_scheme, generate_operation_id
 from app.core.redis import close_redis, get_redis
 from app.core.request_id import RequestIDMiddleware
 from app.core.user_agent import api_version
+from app.games.router import router as games_router
 from app.identity import services as identity_services
 from app.identity.router import router as identity_router
 from app.playgroups.router import router as playgroups_router
@@ -85,5 +86,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # literal ``/players/<word>`` route must be included before it.
     api_router.include_router(playgroups_router)
     api_router.include_router(registration_router)
+    api_router.include_router(games_router)
     app.include_router(api_router)
     return app

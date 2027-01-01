@@ -198,7 +198,11 @@ export interface EventPayloads {
   deck_assigned: { seat: number; deck_version_id: string; commanders: CommanderInput[] };
   commanders_set: { seat: number; commanders: CommanderInput[] };
   control_mode_changed: { mode: ControlMode };
-  game_started: { first_seat: number; started_at: string };
+  /**
+   * With `random_first_seat: true` the server draws the first player and replaces `first_seat`,
+   * which the sender fills with any seated id (S-6.2.6).
+   */
+  game_started: { first_seat: number; started_at: string; random_first_seat?: boolean | null };
   turn_passed: Record<string, never>;
   life_changed: { seat: number; delta: number; source_seat?: number | null };
   commander_damage: {

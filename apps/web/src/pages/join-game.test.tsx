@@ -343,6 +343,52 @@ describe('active game', () => {
   });
 });
 
+describe('guest in the lobby', () => {
+  it('moves to the table with their token when the host starts', async () => {
+    saveGuestSeat();
+    const { router } = mount('/join/ABC234');
+    const socket = await connect();
+
+    act(() =>
+      socket.receive({
+        type: 'event',
+        event: {
+          event_id: crypto.randomUUID(),
+          game_id: GAME,
+          seq: 3,
+          type: 'game_started',
+          payload: { first_seat: 1, started_at: '2026-01-01T00:00:00.000Z' },
+          actor: { kind: 'player', player_id: 'host' },
+          on_behalf_of_seat: null,
+          ts: '2026-01-01T00:00:00.000Z',
+          v: 1,
+        },
+      }),
+    );
+
+    expect(router.state.location.pathname).toBe(`/games/${GAME}/table`);
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+    const table = await connect(active);
+    expect(table.sent[0]).toEqual({ type: 'auth', token: 'guest-token' });
+  });
+
+  it('asks before leaving the game', async () => {
+    const user = userEvent.setup();
+    saveGuestSeat();
+    mount('/join/ABC234');
+    const socket = await connect();
+    const sent = () => socket.sent.filter((message) => message.type === 'submit');
+
+    await user.click(screen.getByRole('button', { name: 'Leave' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(sent()).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Leave' }));
+    await user.click(screen.getByRole('button', { name: 'Leave game' }));
+    expect(sent()).toMatchObject([{ event: { type: 'seat_left', payload: { seat: 2 } } }]);
+  });
+});
+
 describe('saved guest seat', () => {
   it('opens it from the code form without joining again', async () => {
     const user = userEvent.setup();

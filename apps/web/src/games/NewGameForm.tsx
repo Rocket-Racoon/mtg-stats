@@ -4,28 +4,7 @@ import { ApiError, useCreateGame, type TrustMode } from '@mtg-stats/api-client';
 import { errorMessage, errorRequestId } from '../errors/message';
 import { fieldErrorsFromDetails } from '../pages/auth/errors';
 import { TextField } from '../ui/TextField';
-
-/**
- * The numeric settings, with the app's defaults and the API's bounds. No endpoint returns a
- * playgroup's own defaults yet, so a field the user leaves alone is not sent and the server
- * applies the playgroup's.
- */
-const NUMBERS = [
-  { name: 'starting_life', label: 'Starting life', initial: '40', max: 999 },
-  { name: 'commander_damage_threshold', label: 'Commander damage to lose', initial: '21', max: 99 },
-  { name: 'poison_threshold', label: 'Poison counters to lose', initial: '10', max: 99 },
-] as const;
-
-type NumberName = (typeof NUMBERS)[number]['name'];
-
-const MODES: readonly { value: TrustMode; label: string; help: string }[] = [
-  { value: 'casual', label: 'Casual', help: 'Casual: anyone can edit any seat' },
-  {
-    value: 'strict',
-    label: 'Strict',
-    help: 'Strict: players edit their own seat and the damage they deal; the host edits everything',
-  },
-];
+import { MODES, NUMBERS, type NumberName } from './settings-fields';
 
 const inputId = (name: NumberName) => `game-${name}`;
 

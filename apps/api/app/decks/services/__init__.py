@@ -1,5 +1,8 @@
 """Public interface of the ``decks`` domain; other code imports only from here."""
 
+# ``decks.models`` has foreign keys to tables of ``cards`` and ``identity``.
+import app.cards.services
+import app.identity.services  # noqa: F401
 from app.decks.models import DeckBoard, DeckSource
 from app.decks.services.deck_sites import (
     ArchidektUrlError,
@@ -26,6 +29,7 @@ from app.decks.services.versions import (
     CardInput,
     VersionImmutableError,
     create_deck,
+    mark_version_used,
     replace_version_cards,
     save_version,
 )
@@ -51,6 +55,7 @@ __all__ = [
     "create_deck",
     "default_sites",
     "fetch_archidekt_deck",
+    "mark_version_used",
     "parse_archidekt_url",
     "parse_decklist",
     "replace_version_cards",

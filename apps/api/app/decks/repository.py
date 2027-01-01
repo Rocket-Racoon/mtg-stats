@@ -1,8 +1,9 @@
 """Queries on the ``decks`` domain's own tables."""
 
+from collections.abc import Collection
 from uuid import UUID
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -60,3 +61,10 @@ async def latest_version_number(session: AsyncSession, deck_id: UUID) -> int:
 async def get_version(session: AsyncSession, version_id: UUID) -> DeckVersion | None:
     """Return the version row without its cards, or None."""
     return await session.get(DeckVersion, version_id)
+
+
+async def set_versions_used(session: AsyncSession, version_ids: Collection[UUID]) -> None:
+    """Flag these versions as used in a game; unknown ids change nothing."""
+    await session.execute(
+        update(DeckVersion).where(DeckVersion.id.in_(version_ids)).values(used_in_game=True)
+    )

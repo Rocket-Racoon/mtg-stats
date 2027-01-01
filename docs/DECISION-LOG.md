@@ -58,6 +58,7 @@ Added here as they happen.
 | R35 | 2027-01-01 | Merge win rates without the stored time zone (R33 applies here too) and without one merged "Deleted player" row (needs S-2.6.2) (S-7.1.2). | Neither dependency exists. #273 stays open. |
 | R36 | 2027-01-01 | A `sync` whose `since` is ahead of the server answers with a snapshot, and a socket write that fails or times out closes the connection (1001) so the client reconnects (S-6.3.6). | The story does not cover either case; a silent hole would leave a table stale. |
 | R37 | 2027-01-01 | `seat_joined` and `seat_left` cannot be undone; reverted events still count towards the 10-event window, reverts do not (S-6.6.2). | Seats are written outside the reducer, so reverting the event would not move the row. |
+| R38 | 2027-01-01 | A seated host may undo an event within the game window or within their own last 10 (S-6.6.2). | The host is also a player, and D2 gives each player their own last 10. |
 
 ## Mistakes
 

@@ -93,7 +93,10 @@ describe('useLiveGame', () => {
     const { result, socket } = await join();
 
     expect(socket.url).toBe(`ws://localhost:8000/ws/games/${GAME}`);
-    expect(socket.sent).toEqual([{ type: 'auth', token: 'access-1' }]);
+    expect(socket.sent).toEqual([
+      { type: 'auth', token: 'access-1' },
+      { type: 'sync', since: 0 },
+    ]);
     expect(result.current).toMatchObject({ status: 'online', role: 'host', seat: 1 });
   });
 

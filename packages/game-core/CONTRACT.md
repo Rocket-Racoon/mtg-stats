@@ -991,6 +991,8 @@ The server's authorization layer rejects these before the reducer runs (S-6.3.3,
 | `forbidden`           | The actor may not send this event (role, trust mode, host-only events, spectators). |
 | `undo_window_expired` | A revert targets an event outside the actor's undo window (D2).                     |
 
+**Undo windows (S-6.6.2).** `UNDO_WINDOW_OWN` = 10: a player may revert one of their own 10 most recent events. `UNDO_WINDOW_GAME` = 10: the host may also revert one of the game's 10 most recent events, whoever made it. Both count every event that is not an `event_reverted`, reverted ones included, and a revert of a revert is judged as one of the original event. The constants are `contract.py` and `types.ts`.
+
 ### 6.4 Seq and optimistic events
 
 `seq` is assigned by the server and increases by exactly 1. A client applying its own unacked event applies it with `seq` absent, so `last_seq` advances by 1 and any `eliminated_at_seq` records that predicted value. When the server's broadcast arrives, the client rebuilds from the last confirmed state, applies the confirmed events by `seq`, then re-applies the pending events (S-6.3.5). The state is therefore never trusted across a rebuild.
@@ -1206,16 +1208,16 @@ The event of `submit` is nested because its `type` (section 4) would otherwise c
 
 ### 9.3 Server to client
 
-| type           | Other keys                          | Notes                                                                                                     |
-| -------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `welcome`      | `role`, `seat`, `state`, `last_seq` | `role` is `host`, `player` or `spectator`; `seat` may be `null`. `state` (section 3) is as of `last_seq`. |
-| `presence`     | `connected`                         | Array of `{player_id, role, seat}`, one per distinct entry.                                               |
-| `ping`         | none                                | Answer with `pong`.                                                                                       |
-| `auth_expired` | none                                | Send `auth` again within 30 s.                                                                            |
-| `error`        | `code`                              | See 9.4. The socket stays open.                                                                           |
-| `ack`          | `event_id`, `seq`                   | The event is stored. A resent `event_id` gets the original `ack`. Served from S-6.3.3.                    |
-| `reject`       | `event_id`, `code`                  | A code of 6.2 or 6.3. Nothing is stored or broadcast. Served from S-6.3.3.                                |
-| `event`        | `event`                             | A stored envelope (section 2), with `seq` and `ts`. Served from S-6.3.3.                                  |
+| type           | Other keys                          | Notes                                                                                                                                                                                                  |
+| -------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `welcome`      | `role`, `seat`, `state`, `last_seq` | `role` is `host`, `player` or `spectator`; `seat` may be `null`. `state` (section 3) is as of `last_seq`.                                                                                              |
+| `presence`     | `connected`                         | Array of `{player_id, role, seat}`, one per distinct entry.                                                                                                                                            |
+| `ping`         | none                                | Answer with `pong`.                                                                                                                                                                                    |
+| `auth_expired` | none                                | Send `auth` again within 30 s.                                                                                                                                                                         |
+| `error`        | `code`                              | See 9.4. The socket stays open.                                                                                                                                                                        |
+| `ack`          | `event_id`, `seq`                   | The event is stored. A resent `event_id` gets the original `ack`. Served from S-6.3.3. The `ack` of an `event_reverted` also has `voided` (array of integers): the seqs the revert made invalid (6.5). |
+| `reject`       | `event_id`, `code`                  | A code of 6.2 or 6.3. Nothing is stored or broadcast. Served from S-6.3.3.                                                                                                                             |
+| `event`        | `event`                             | A stored envelope (section 2), with `seq` and `ts`. Served from S-6.3.3.                                                                                                                               |
 
 The `spectator` role is not granted until S-6.8.1. Clients apply events in strictly increasing `seq` and send `sync {since}` on a gap, `since` being the last `seq` they hold. The server answers:
 

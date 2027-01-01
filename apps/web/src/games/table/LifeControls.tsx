@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { trackPending } from './pending-batches';
 
 const HOLD_MS = 500;
 const REPEAT_MS = 600;
@@ -101,6 +102,12 @@ export function useLifeBatch(
   // Leaving the table sends what is pending. A layout cleanup runs before the passive one in
   // `useLiveGame` that stops the sync engine.
   useLayoutEffect(() => actions.leave, [actions]);
+
+  // So that "Undo" can discard it (S-6.6.3).
+  useLayoutEffect(
+    () => (delta === 0 ? undefined : trackPending(actions.cancel)),
+    [delta === 0, actions], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   useEffect(() => {
     if (delta === 0) return;

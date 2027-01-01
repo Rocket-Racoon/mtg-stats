@@ -15,6 +15,8 @@ import { damageEvent, rememberAmount, sourceKey, type Damage } from '../games/ta
 import { TableAnnouncer, TableView } from '../games/table/TableView';
 import { TurnBar } from '../games/table/TurnBar';
 import { seatName } from '../games/table/seat-info';
+import { RecentActions } from '../games/table/RecentActions';
+import { useUndo } from '../games/table/useUndo';
 import { useConnectionNotice } from '../games/useConnectionNotice';
 import { findGuestSeat, useGuestSeats } from '../games/guest-seats';
 import { useLiveGame, type LiveGame } from '../games/useLiveGame';
@@ -69,6 +71,8 @@ function Table({
   const phase = live.confirmed?.phase;
   const over = phase === 'ending' || phase === 'finished';
   const isHost = live.role === 'host' && live.status !== 'closed';
+  const [recentOpen, setRecentOpen] = useState(false);
+  const recentRef = useRef<HTMLButtonElement>(null);
   // Left `active`: the dialog must not come back when a revert reopens the game.
   if (endOpen && phase !== 'active') setEndOpen(false);
   if (showTable && !over) setShowTable(false);
@@ -121,17 +125,43 @@ function Table({
     concedeFocusRef.current = opener;
     setConcedeSeat(seat);
   }, []);
+  const dialogOpen = endOpen || deal !== null || concedeSeat !== null;
+  const undo = useUndo(live, role, dialogOpen, showRefused);
+  const { refusalOf } = undo;
   useEffect(() => {
     if (!rejection) return;
-    showRefused();
+    const text = refusalOf(rejection);
+    if (text) useToastStore.getState().push('error', text);
+    else showRefused();
     dismissRejection();
-  }, [rejection, dismissRejection]);
+  }, [rejection, dismissRejection, refusalOf]);
   return (
     <section className="table-page" aria-labelledby="page-title">
       <div className="table-bar">
         <h2 id="page-title" ref={headingRef} tabIndex={-1}>
           Game table
         </h2>
+        {/* Before everything that comes and goes, so neither button ever moves. */}
+        {role !== 'spectator' && (
+          <button
+            type="button"
+            className="undo-button"
+            aria-keyshortcuts="Control+Z Meta+Z"
+            aria-disabled={!undo.available}
+            onClick={undo.run}
+          >
+            Undo
+          </button>
+        )}
+        <button
+          ref={recentRef}
+          type="button"
+          className="recent-toggle"
+          aria-expanded={recentOpen}
+          onClick={() => setRecentOpen(!recentOpen)}
+        >
+          Recent actions
+        </button>
         {live.state && phaseText(live.state) && <p>{phaseText(live.state)}</p>}
         {live.state?.phase === 'active' && (
           <TurnBar
@@ -245,6 +275,18 @@ function Table({
         >
           <p>You will be eliminated from this game.</p>
         </ConfirmDialog>
+      )}
+      {recentOpen && (
+        <RecentActions
+          live={live}
+          who={undo.who}
+          busy={live.pendingCount > 0}
+          onRevert={undo.revert}
+          onClose={() => {
+            setRecentOpen(false);
+            recentRef.current?.focus();
+          }}
+        />
       )}
       <TableAnnouncer confirmed={live.confirmed} />
     </section>

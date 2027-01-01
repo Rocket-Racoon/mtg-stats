@@ -1,13 +1,14 @@
 """Queries on the ``cards`` domain's own tables."""
 
 from collections.abc import Collection
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.cards.models import Card, Printing
+from app.cards.models import Card, CardSyncRun, Printing
 
 
 def fold_name(value: Any) -> ColumnElement[str]:
@@ -48,3 +49,25 @@ async def cards_by_names(session: AsyncSession, names: Collection[str]) -> list[
         select(Card).where(Card.search_name != "", Card.search_name.in_(folded)).order_by(Card.name)
     )
     return list((await session.execute(stmt)).scalars())
+
+
+async def last_successful_bulk_updated_at(session: AsyncSession, file_kind: str) -> datetime | None:
+    """``bulk_updated_at`` of the most recent ``success`` run of this file kind, or None."""
+    result = await session.execute(
+        select(CardSyncRun.bulk_updated_at)
+        .where(CardSyncRun.file_kind == file_kind, CardSyncRun.status == "success")
+        .order_by(CardSyncRun.finished_at.desc(), CardSyncRun.id.desc())
+        .limit(1)
+    )
+    return result.scalar_one_or_none()
+
+
+def add_sync_run(session: AsyncSession, run: CardSyncRun) -> CardSyncRun:
+    """Stage a new sync run row in ``session`` (the caller flushes and commits)."""
+    session.add(run)
+    return run
+
+
+async def get_sync_run(session: AsyncSession, run_id: UUID) -> CardSyncRun | None:
+    """Return the sync run with this id, or None."""
+    return await session.get(CardSyncRun, run_id)

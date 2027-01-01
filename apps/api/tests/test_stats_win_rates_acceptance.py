@@ -6,15 +6,19 @@ Not covered because what they need does not exist yet: the caller's profile or p
 zone (S-2.4.7, the ``tz`` parameter stands in) and deleted accounts (S-2.6.2).
 """
 
+import base64
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from sqlalchemy import update
 
 from app.core.db import AppSession
 from app.stats import services as stats_services
+from app.stats.models import GameSeatFact
 from tests.factories import (
     CardFactory,
     DeckFactory,
@@ -162,6 +166,95 @@ async def test_commanders_known_only_by_name_may_contain_a_plus(
     (row,) = (await get(client, group, "commander"))["items"]
 
     assert sorted(c["name"] for c in row["commanders"]) == ["+2 mace", "a+b"]
+
+
+@pytest.mark.parametrize(
+    "name", ["Foo+12345678-1234-oops", "12345678-1234-1234-1234-123456789abc oops"]
+)
+async def test_a_name_that_looks_like_the_start_of_a_card_id_is_still_a_name(
+    client: httpx.AsyncClient, db_session: AppSession, name: str
+) -> None:
+    group = await make_group(db_session)
+    commanders = [{"card_id": None, "name": name}]
+    await play(db_session, group, seats=[seat(group.player_id, commanders=commanders)])
+
+    (row,) = (await get(client, group, "commander"))["items"]
+
+    assert row["commanders"] == [{"card_id": None, "name": name.casefold()}]
+
+
+async def test_a_fact_whose_player_does_not_exist_is_a_deleted_player(
+    client: httpx.AsyncClient, db_session: AppSession
+) -> None:
+    group = await make_group(db_session)
+    game_id = await play(db_session, group)
+    gone = uuid4()
+    await db_session.execute(
+        update(GameSeatFact).where(GameSeatFact.game_id == game_id).values(player_id=gone)
+    )
+    await db_session.commit()
+
+    row = row_of(await get(client, group), gone)
+
+    assert (row["name"], row["games"], row["is_guest"], row["is_former_member"]) == (
+        "Deleted player",
+        1,
+        False,
+        False,
+    )
+
+
+def cursor_of(payload: Any) -> str:
+    return base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+
+
+@pytest.mark.parametrize(
+    ("sort", "payload"),
+    [
+        ("win_rate", ["player:win_rate", 0, 0, "x"]),
+        ("win_rate", ["player:win_rate", 1, 0, "x"]),
+        ("win_rate", ["player:win_rate", 2, 1, "x"]),
+        ("games", ["player:games", 0, "x"]),
+        ("games", ["player:games", "1", "x"]),
+        ("games", ["player:games", True, "x"]),
+        ("games", ["player:games", 1]),
+        ("games", {"sort": "player:games"}),
+        ("games", []),
+        ("games", ["player:games", 1, "x\x00"]),
+        ("name", ["player:name", "a\x00", "x"]),
+    ],
+)
+async def test_a_malformed_cursor_is_422(
+    client: httpx.AsyncClient, db_session: AppSession, sort: str, payload: Any
+) -> None:
+    group = await make_group(db_session)
+    query = {"group_by": "player", "sort": sort, "cursor": cursor_of(payload)}
+
+    response = await client.get(URL, params=query, headers=group.headers)
+
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "invalid_cursor"
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"tz": "UTC\x00"},
+        {"from": "1969-12-31"},
+        {"to": "9999-01-01"},
+        {"from": "0001-01-01"},
+        {"to": "2026-02-30"},
+    ],
+)
+async def test_a_nul_time_zone_or_an_out_of_range_date_is_422(
+    client: httpx.AsyncClient, db_session: AppSession, params: dict[str, str]
+) -> None:
+    group = await make_group(db_session)
+
+    response = await client.get(URL, params={"group_by": "player", **params}, headers=group.headers)
+
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "validation_error"
 
 
 async def test_dates_are_inclusive_end_dates_in_the_stated_time_zone(

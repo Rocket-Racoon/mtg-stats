@@ -42,8 +42,10 @@ WinRateSort = Literal["win_rate", "games", "name"]
 DELETED_PLAYER_NAME = "Deleted player"
 _UNKNOWN_DECK_NAME = "Unknown deck"
 _UNKNOWN_CARD_NAME = "Unknown card"
-# A card name may itself contain "+", so only split where the next part of the key starts.
-_KEY_SEPARATOR = re.compile(r"\+(?=name:|[0-9a-f]{8}-[0-9a-f]{4}-)")
+# A card name may itself contain "+", so only split where the next part of the key starts: a
+# name-only part, or a complete card id.
+_UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+_KEY_SEPARATOR = re.compile(rf"\+(?=name:|{_UUID}(?:\+|$))")
 _SORT_NAME_LENGTH = 100  # keeps the cursor short
 
 
@@ -152,7 +154,13 @@ async def _deck_rows(
 def _commander_parts(key: str) -> list[UUID | str]:
     parts: list[UUID | str] = []
     for part in _KEY_SEPARATOR.split(key):
-        parts.append(part.removeprefix("name:") if part.startswith("name:") else UUID(part))
+        if part.startswith("name:"):
+            parts.append(part.removeprefix("name:"))
+            continue
+        try:
+            parts.append(UUID(part))
+        except ValueError:
+            parts.append(part)
     return parts
 
 
@@ -223,6 +231,11 @@ def _decode_cursor(ident: str, cursor: str, sort: WinRateSort) -> tuple[Any, str
             raise ValueError("wrong shape")
         if payload[0] != ident:
             raise ValueError("cursor made for a different grouping or sort")
+        if any(isinstance(v, str) and "\x00" in v for v in payload):
+            raise ValueError("NUL in string")
+        counts = payload[1:-1]
+        if sort != "name" and not (counts[-1] >= 1 and 0 <= counts[0] <= counts[-1]):
+            raise ValueError("impossible counts")
         return _order_key(payload[1:-1], payload[-1], sort)
     except (ValueError, ZeroDivisionError, RecursionError) as exc:
         raise InvalidCursorError from exc

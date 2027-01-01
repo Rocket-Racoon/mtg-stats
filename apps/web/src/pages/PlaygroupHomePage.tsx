@@ -7,6 +7,7 @@ import {
   type PlaygroupPlayer,
 } from '@mtg-stats/api-client';
 import { errorMessage, errorRequestId } from '../errors/message';
+import { NewGameForm } from '../games/NewGameForm';
 import { ActionSlot } from '../playgroups/ActionSlot';
 import { GuestDialog } from '../playgroups/GuestDialog';
 import { InvitePanel } from '../playgroups/InvitePanel';
@@ -205,6 +206,11 @@ export function PlaygroupHomePage() {
             }}
           />
         ) : null}
+      </section>
+
+      <section aria-labelledby="new-game-title">
+        <h3 id="new-game-title">New game</h3>
+        <NewGameForm key={data.id} playgroupId={data.id} />
       </section>
 
       <section aria-labelledby="actions-title">

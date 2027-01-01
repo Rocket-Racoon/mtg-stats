@@ -14,7 +14,8 @@ pending), so neither can write its audit row today.
 
 ``tests/architecture/test_game_events_append_only.py`` enforces that list and that no other
 module issues UPDATE or DELETE against ``game_events``. The rest of this module touches the
-``games`` table: :func:`lock_game`, :func:`get_game`, :func:`add_game` and :func:`save_snapshot`.
+``games`` table (:func:`lock_game`, :func:`get_game`, :func:`add_game`, :func:`save_snapshot`,
+:func:`sync_state_columns`) and ``game_seats`` (:func:`add_seat`).
 
 Lock order (about *explicit* row locks; the implicit ``FOR KEY SHARE`` of foreign key checks does
 not conflict with ``FOR NO KEY UPDATE``): a transaction locks the game row (``lock_game``) after
@@ -36,12 +37,34 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ids import uuid7
-from app.games.models import Game, GameEvent
+from app.games.models import Game, GameEvent, GameSeat
 
 
 def add_game(session: AsyncSession, game: Game) -> None:
     """Add a new game to the session (S-6.2.1 creates games; the caller flushes)."""
     session.add(game)
+
+
+def add_seat(session: AsyncSession, seat: GameSeat) -> None:
+    """Add a taken seat to the session; the caller flushes."""
+    session.add(seat)
+
+
+def sync_state_columns(
+    game: Game,
+    *,
+    status: str,
+    starting_life: int,
+    commander_damage_threshold: int,
+    poison_threshold: int,
+    trust_mode: str,
+) -> None:
+    """Mirror the snapshot's phase and settings into their columns; the flush writes changes."""
+    game.status = status
+    game.starting_life = starting_life
+    game.commander_damage_threshold = commander_damage_threshold
+    game.poison_threshold = poison_threshold
+    game.trust_mode = trust_mode
 
 
 async def get_game(session: AsyncSession, game_id: UUID) -> Game | None:

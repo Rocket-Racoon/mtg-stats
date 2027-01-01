@@ -1115,7 +1115,14 @@ async def test_the_snapshot_read_returns_the_stored_state_and_last_seq(rig: Rig)
 
 EVENT_FUNCTIONS = {"append", "read_since", "get_by_event_id"}
 AUDITED_FUNCTIONS = {"reassign_player", "delete_playgroup_data"}
-GAMES_ROW_FUNCTIONS = {"add_game", "get_game", "lock_game", "save_snapshot"}
+GAMES_ROW_FUNCTIONS = {
+    "add_game",
+    "add_seat",
+    "get_game",
+    "lock_game",
+    "save_snapshot",
+    "sync_state_columns",
+}
 GAME_EVENT_COLUMNS = {"seq", "event_id", "type", "payload", "actor", "on_behalf_of_seat", "ts", "v"}
 MUTATING_CALLS = {
     "add_all",

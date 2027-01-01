@@ -4,7 +4,6 @@ import { errorMessage, errorRequestId } from '../errors/message';
 import { fieldErrorsFromDetails } from '../pages/auth/errors';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { TextField } from '../ui/TextField';
-import { useMyPlayerStore } from './my-player-store';
 
 /** The API's bound for `display_name`, counted in characters after trimming. */
 const MAX_NAME = 32;
@@ -39,7 +38,6 @@ interface GuestDialogProps {
 export function GuestDialog({ playgroupId, guest, onClose, onSaved }: GuestDialogProps) {
   const add = useAddGuest(playgroupId);
   const rename = useRenameGuest(playgroupId);
-  const setMyPlayerId = useMyPlayerStore((s) => s.setPlayerId);
   const [name, setName] = useState(guest?.display_name ?? '');
   const [invalid, setInvalid] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -77,7 +75,6 @@ export function GuestDialog({ playgroupId, guest, onClose, onSaved }: GuestDialo
     } else {
       add.mutate(trimmed, {
         onSuccess: (saved) => {
-          if (saved.created_by) setMyPlayerId(saved.created_by);
           onSaved(`Added ${saved.display_name} as a guest.`);
         },
         onError,

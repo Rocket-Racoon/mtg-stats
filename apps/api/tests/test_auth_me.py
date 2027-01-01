@@ -10,7 +10,7 @@ from uuid import UUID
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import delete, update
+from sqlalchemy import delete, select, update
 
 from app.core.db import AppSession
 from app.core.ids import uuid7
@@ -20,7 +20,7 @@ from tests.auth_support import issue
 
 pytestmark = pytest.mark.usefixtures("app_schema")
 ME = "/api/v1/auth/me"
-KEYS = {"id", "username", "display_name", "is_site_admin"}
+KEYS = {"id", "username", "display_name", "is_site_admin", "player_id"}
 
 
 async def make_member(
@@ -48,7 +48,7 @@ async def set_user(session: AppSession, user_id: UUID, **values: Any) -> None:
     await session.commit()
 
 
-async def test_me_returns_exactly_the_four_documented_keys(
+async def test_me_returns_exactly_the_documented_keys(
     client: httpx.AsyncClient, app_schema: AppSession
 ) -> None:
     _, headers = await make_member(app_schema)
@@ -65,6 +65,18 @@ async def test_me_returns_the_user_id_username_and_the_players_display_name(
     assert body["id"] == str(user_id)
     assert body["username"] == "ada"
     assert body["display_name"] == "Ada Lovelace"
+
+
+async def test_me_returns_the_callers_own_player_id(
+    client: httpx.AsyncClient, app_schema: AppSession
+) -> None:
+    ada_id, ada_headers = await make_member(app_schema, "ada", "Ada")
+    _, bob_headers = await make_member(app_schema, "bob", "Bob")
+    ada_player = await app_schema.scalar(select(Player.id).where(Player.user_id == ada_id))
+    ada_body = (await client.get(ME, headers=ada_headers)).json()
+    assert ada_body["player_id"] == str(ada_player)
+    assert ada_body["player_id"] != ada_body["id"]
+    assert (await client.get(ME, headers=bob_headers)).json()["player_id"] != str(ada_player)
 
 
 async def test_me_reports_is_site_admin_false_for_a_member(
@@ -223,7 +235,7 @@ async def test_me_is_a_get_only_route_with_an_identity_operation_id_and_the_auth
     assert operation["security"], "the route must advertise the bearer scheme"
 
 
-async def test_the_me_response_schema_lists_exactly_the_four_fields(api_app: FastAPI) -> None:
+async def test_the_me_response_schema_lists_exactly_the_documented_fields(api_app: FastAPI) -> None:
     spec = api_app.openapi()
     ref = spec["paths"][ME]["get"]["responses"]["200"]["content"]["application/json"]["schema"][
         "$ref"

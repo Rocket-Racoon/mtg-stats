@@ -1179,7 +1179,8 @@ export interface components {
         /**
          * MeResponse
          * @description The signed-in user. ``is_site_admin`` is for showing or hiding UI only; the server
-         *     re-checks the role on every protected request.
+         *     re-checks the role on every protected request. ``player_id`` is the caller's own player
+         *     record (what ``created_by`` refers to on guests).
          */
         MeResponse: {
             /** Display Name */
@@ -1191,6 +1192,8 @@ export interface components {
             id: string;
             /** Is Site Admin */
             is_site_admin: boolean;
+            /** Player Id */
+            player_id: string | null;
             /** Username */
             username: string;
         };

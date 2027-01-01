@@ -43,10 +43,11 @@ export {
   authKeys,
   useChangePassword,
   useInvitePreview,
+  useMe,
   useRegister,
   useSignIn,
 } from './hooks/auth';
-export type { InvitePreview, TokenResponse } from './hooks/auth';
+export type { InvitePreview, Me, TokenResponse } from './hooks/auth';
 export {
   playgroupKeys,
   useAddGuest,

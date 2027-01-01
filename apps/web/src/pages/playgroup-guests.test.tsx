@@ -2,7 +2,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useMyPlayerStore } from '../playgroups/my-player-store';
 import {
   failure,
   group,
@@ -17,7 +16,6 @@ import {
 
 beforeEach(() => {
   localStorage.clear();
-  useMyPlayerStore.setState({ playerId: null });
 });
 
 const ME = 'me';
@@ -27,7 +25,7 @@ const guestOf = (id: string, name: string, created_by: string) => ({
 });
 const TAKEN = "A player named 'gus' already exists in this playgroup";
 
-/** A world whose guest routes behave like the API: they change the roster. */
+/** A world whose guest routes behave like the API: they change the roster. `ME` is my player id. */
 function world(role: Role, take?: (call: Call) => Response | undefined) {
   const roster = [person('p1', 'Olive', 'owner'), guestOf('g-1', 'Gus', 'someone-else')];
   const out: World = {
@@ -168,6 +166,15 @@ describe('rename guest', () => {
     const dialog = await openAdd(user);
     await user.type(within(dialog).getByRole('textbox'), 'Hana{Enter}');
     expect(await screen.findByRole('button', { name: 'Rename Hana' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Rename Gus' })).not.toBeInTheDocument();
+  });
+
+  it('is offered to a member for a guest they created earlier, as after a reload', async () => {
+    const w = world('member');
+    w.players['g1']?.push(guestOf('g-2', 'Ivy', ME));
+    stubWorld(w);
+    mountApp('/playgroups/g1');
+    expect(await screen.findByRole('button', { name: 'Rename Ivy' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Rename Gus' })).not.toBeInTheDocument();
   });
 

@@ -1,12 +1,16 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
-import { usePlaygroup, usePlaygroupPlayers, type PlaygroupPlayer } from '@mtg-stats/api-client';
+import {
+  useMe,
+  usePlaygroup,
+  usePlaygroupPlayers,
+  type PlaygroupPlayer,
+} from '@mtg-stats/api-client';
 import { errorMessage, errorRequestId } from '../errors/message';
 import { ActionSlot } from '../playgroups/ActionSlot';
 import { GuestDialog } from '../playgroups/GuestDialog';
 import { InvitePanel } from '../playgroups/InvitePanel';
 import { useActivePlaygroupStore } from '../playgroups/active-store';
-import { useMyPlayerStore } from '../playgroups/my-player-store';
 import { can } from '../playgroups/permissions';
 import { isNotFound } from '../playgroups/useActivePlaygroup';
 import { groupRoster, readableTextColor } from '../playgroups/roster';
@@ -84,7 +88,7 @@ export function PlaygroupHomePage() {
   const playgroup = usePlaygroup(playgroupId);
   const players = usePlaygroupPlayers(playgroupId);
   useFetchAllPages(players);
-  const myPlayerId = useMyPlayerStore((s) => s.playerId);
+  const myPlayerId = useMe().data?.player_id ?? null;
   // The open guest dialog: 'add', the guest being renamed, or none.
   const [guestDialog, setGuestDialog] = useState<'add' | PlaygroupPlayer | null>(null);
   const [guestNotice, setGuestNotice] = useState({ playgroupId: '', text: '' });

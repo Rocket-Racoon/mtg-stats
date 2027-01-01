@@ -1,4 +1,4 @@
-import { Link, type RouteObject } from 'react-router';
+import type { RouteObject } from 'react-router';
 import { App } from './App';
 import { AboutPage } from './pages/About';
 import { RouteErrorFallback } from './errors/RouteErrorFallback';
@@ -13,6 +13,7 @@ import { SignInPage } from './pages/auth/SignInPage';
 import { AccountPage } from './pages/AccountPage';
 import { GameLobbyPage } from './pages/GameLobbyPage';
 import { GameTablePage } from './pages/GameTablePage';
+import { GamesPage } from './pages/GamesPage';
 import { JoinGamePage } from './pages/JoinGamePage';
 import { JoinWithInvitePage } from './pages/JoinWithInvitePage';
 import { PlaygroupHomePage } from './pages/PlaygroupHomePage';
@@ -81,16 +82,7 @@ export const routes: RouteObject[] = [
               { path: 'playgroups/join', element: <JoinWithInvitePage /> },
               { path: 'playgroups/:playgroupId', element: <PlaygroupHomePage /> },
               { path: 'playgroups/:playgroupId/games/:gameId', element: <GameLobbyPage /> },
-              {
-                path: 'games',
-                element: (
-                  <PlaceholderPage title="Games">
-                    <p>
-                      <Link to="/join">Join a game with a code</Link>
-                    </p>
-                  </PlaceholderPage>
-                ),
-              },
+              { path: 'games', element: <GamesPage /> },
               { path: 'decks', element: <PlaceholderPage title="Decks" /> },
               { path: 'stats', element: <PlaceholderPage title="Stats" /> },
               { path: 'collection', element: <PlaceholderPage title="Collection" /> },

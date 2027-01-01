@@ -1,6 +1,7 @@
 import type { EliminationReason, GameState, Seat } from '@mtg-stats/game-core';
 import type { KeyboardEvent } from 'react';
 import { LifeControls, useLifeBatch } from './LifeControls';
+import { SeatMenu } from './SeatMenu';
 import {
   REASON_LABEL,
   commanderName,
@@ -39,12 +40,15 @@ export function SeatPanel({
   isMine,
   canChange,
   onLifeChange,
+  onConcede,
 }: {
   state: GameState;
   seat: Seat;
   isMine: boolean;
   canChange: boolean;
   onLifeChange: (seat: number, delta: number) => void;
+  /** Given only when this seat may be conceded from this device. */
+  onConcede?: (seat: number, opener: HTMLElement | null) => void;
 }) {
   const active = isActiveSeat(state, seat);
   const reason = seat.elimination_reason;
@@ -87,6 +91,7 @@ export function SeatPanel({
         {active && <span className="seat-badge">Turn</span>}
         {state.monarch === seat.seat && <Icon path={CROWN} label="Monarch" />}
         {state.initiative === seat.seat && <Icon path={DUNGEON} label="Initiative" />}
+        {onConcede && <SeatMenu onConcede={(opener) => onConcede(seat.seat, opener)} />}
       </div>
       <LifeControls name={seatName(seat)} allowed={canChange} batch={batch}>
         <div className="seat-life">{seat.life}</div>

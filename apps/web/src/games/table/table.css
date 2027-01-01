@@ -71,6 +71,52 @@
   font-weight: 600;
 }
 
+.seat-menu {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.seat-menu button,
+.turn-bar button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.turn-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+
+.turn-bar dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+.turn-bar dl div {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.turn-bar dt::after {
+  content: ':';
+}
+
+.turn-bar dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.turn-bar button[aria-disabled='true'] {
+  opacity: 0.5;
+}
+
 .seat-badge {
   padding: 0 0.375rem;
   border-radius: 0.25rem;

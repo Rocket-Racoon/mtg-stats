@@ -18,6 +18,8 @@ from sqlalchemy import (
     String,
     Table,
     Text,
+    cast,
+    delete,
     exists,
     func,
     literal,
@@ -153,6 +155,44 @@ async def mark_missing(session: AsyncSession, target: Target) -> int:
         .returning(table.c[target.key])
     )
     return len((await session.execute(stmt)).all())
+
+
+async def delete_orphans(
+    session: AsyncSession, target: Target, column: str, parent: ColumnElement[Any]
+) -> int:
+    """Remove staged rows whose ``column`` matches no ``parent`` value; return how many."""
+    staged = target.staging_table()
+    stmt = (
+        delete(staged)
+        .where(~exists().where(parent == staged.c[column]))
+        .returning(staged.c[target.key])
+    )
+    return len((await session.execute(stmt)).all())
+
+
+async def free_unique_values(
+    session: AsyncSession, target: Target, unique: Sequence[str], placeholder: str
+) -> None:
+    """Move rows out of the way of a secondary unique index before the merge.
+
+    A row that holds the ``unique`` values a staged row of another key claims, or whose own values
+    are about to change (two rows may swap them), gets a placeholder in ``placeholder``. Rows
+    still in the file get their real values back from the merge.
+    """
+    table = target.table
+    staged = target.staging_table()
+    key = target.key
+    value = func.concat("~", func.substr(func.md5(cast(table.c[key], Text)), 1, 31))
+    same = [table.c[name] == staged.c[name] for name in unique]
+    taken = update(table).where(*same, table.c[key] != staged.c[key])
+    moving = update(table).where(
+        table.c[key] == staged.c[key],
+        tuple_(*(table.c[name] for name in unique)).is_distinct_from(
+            tuple_(*(staged.c[name] for name in unique))
+        ),
+    )
+    for statement in (taken, moving):
+        await session.execute(statement.values({placeholder: value}))
 
 
 async def merge(session: AsyncSession, target: Target) -> MergeCounts:

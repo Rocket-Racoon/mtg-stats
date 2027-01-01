@@ -13,6 +13,7 @@ from app.cards.services.bulk_sync import (
     BulkSyncResult,
     CardMergeResult,
     load_cards,
+    load_printings,
     run_bulk_sync,
 )
 from app.cards.services.queries import (
@@ -50,6 +51,7 @@ __all__ = [
     "legality_changes_since",
     "list_printings",
     "load_cards",
+    "load_printings",
     "open_bulk_file",
     "run_bulk_sync",
     "stage_file",

@@ -18,10 +18,10 @@ The server sets ``seq``, ``ts`` and ``actor``; whatever the client sent for them
 
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import ValidationError
@@ -109,14 +109,21 @@ class Appended:
     body_differs: bool = False
 
 
+RejectCode = ReducerErrorCode | Literal["forbidden", "undo_window_expired"]
+"""A reducer code (CONTRACT.md 6.2) or a server-only one (6.3)."""
+
+Authorizer = Callable[[GameState, UUID | None, Mapping[str, Any]], RejectCode | None]
+"""``(locked state, host_player_id, submission)`` to the code refusing it, or ``None``."""
+
+
 @dataclass(frozen=True)
 class Rejected:
-    """The reducer (or a storage limit) rejected the event: nothing was written.
+    """The authorizer, the reducer or a storage limit rejected the event: nothing was written.
 
-    ``code`` is a CONTRACT.md section 6.2 code, ready for the ``reject`` message.
+    ``code`` is ready for the ``reject`` message.
     """
 
-    code: ReducerErrorCode
+    code: RejectCode
 
 
 AppendResult = Appended | Rejected
@@ -240,12 +247,15 @@ async def append_event(
     *,
     actor: Actor,
     now: datetime | None = None,
+    authorize: Authorizer | None = None,
 ) -> AppendResult:
     """Append one client event to the game's log, in the caller's transaction.
 
     ``submission`` is the raw envelope as the client sent it (a ``dict`` from
     ``loads_wire``). ``actor`` is who the server authenticated; the client's ``actor``, ``seq``
     and ``ts`` are replaced. ``now`` stamps ``ts`` (default: the current UTC time).
+    ``authorize``, when given, decides under the game lock, against the same state the reducer
+    will see, whether a new event may be submitted at all (a duplicate is answered without it).
 
     **Server-authority boundary.** The server owns ``seq``, ``ts`` and ``actor``, so those three
     keys of the submission are dropped *before* the envelope is validated, whatever they hold.
@@ -309,6 +319,11 @@ async def append_event(
         stored = await repository.get_by_event_id(session, game_id, event_id)
         if stored is not None:
             return _duplicate(game_id, stored, submission, state)
+
+    if authorize is not None and isinstance(submission, Mapping):
+        refusal = authorize(state, game.host_player_id, submission)
+        if refusal is not None:
+            return Rejected(refusal)
 
     seq = game.last_seq + 1
     stamp = _truncate_to_ms(now or datetime.now(UTC))

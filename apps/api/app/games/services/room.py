@@ -13,11 +13,13 @@ The host is ``games.host_player_id``, set when the game is created (S-6.2.1) and
 Playgroup membership alone does not admit anyone. The ``spectator`` role of the protocol is
 granted by the watch flow of S-6.8.1, which does not exist yet.
 
-Roles and seats are as of ``auth``. A handler that acts on a message must check them again.
+The role and seat are checked again on every heartbeat (4403 once the caller is neither host nor
+seated) and, under the game lock, for every submitted event (S-6.3.3, ``submit``).
 """
 
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
 from fastapi import WebSocket
@@ -27,14 +29,19 @@ from app.core.auth import InvalidTokenError, decode_guest_token, decode_token
 from app.core.errors import NotFoundError, PermissionDeniedError
 from app.core.logging import log_context
 from app.games import repository
-from app.games.core import WireParseError, loads_wire
-from app.games.services.events import get_snapshot
+from app.games.core import GameState, WireParseError, loads_wire
+from app.games.services.events import get_snapshot, read_events_since
 from app.games.services.guest_access import (
     GameActor,
     authenticate_game_token,
     guest_access_deadline,
 )
-from app.games.socket_schemas import PresenceEntry, RoomRole, Welcome
+from app.games.services.permissions import role_of
+from app.games.services.submit import event_message, submit_handler
+from app.games.socket_schemas import PresenceEntry, Welcome
+
+CATCH_UP_LIMIT = 500
+"""Events replayed after a join; further behind than this, the client needs a new snapshot."""
 
 
 def _check_token_without_game(token: str) -> None:
@@ -63,20 +70,46 @@ async def _join(
     except NotFoundError:
         raise rooms.SocketRejectedError(rooms.CLOSE_NOT_FOUND) from None
 
-    player_id = None if actor.player_id is None else str(actor.player_id)
-    seat = next(
-        (s.seat for s in state.seats if player_id is not None and s.player_id == player_id), None
-    )
-    role: RoomRole
     # ``get_snapshot`` found the game, so the row is there.
-    is_host = actor.kind == "user" and game is not None and actor.player_id == game.host_player_id
-    if player_id is not None and is_host:
-        role = "host"
-    elif seat is not None:
-        role = "player"
-    else:
+    entry = _presence(actor, state, None if game is None else game.host_player_id)
+    return actor, Welcome(
+        role=entry.role, seat=entry.seat, state=state.to_json_value(), last_seq=last_seq
+    )
+
+
+def _presence(actor: GameActor, state: GameState, host_player_id: UUID | None) -> PresenceEntry:
+    """The caller's entry in the room, or 4403 when they are neither host nor seated."""
+    role, seat = role_of(state, host_player_id, actor.player_id, is_user=actor.kind == "user")
+    if role == "spectator":  # the watch flow of S-6.8.1 does not exist yet
         raise rooms.SocketRejectedError(rooms.CLOSE_FORBIDDEN)
-    return actor, Welcome(role=role, seat=seat, state=state.to_json_value(), last_seq=last_seq)
+    return PresenceEntry(player_id=str(actor.player_id), role=role, seat=seat)
+
+
+def _current_presence(
+    sessions: rooms.SessionOpener, actor: GameActor
+) -> Callable[[], Awaitable[dict[str, Any]]]:
+    async def current() -> dict[str, Any]:
+        try:
+            async with sessions() as session:
+                state, _ = await get_snapshot(session, actor.game_id)
+                game = await repository.get_game(session, actor.game_id)
+        except NotFoundError:
+            raise rooms.SocketRejectedError(rooms.CLOSE_NOT_FOUND) from None
+        host = None if game is None else game.host_player_id
+        return _presence(actor, state, host).model_dump()
+
+    return current
+
+
+def _catch_up(
+    sessions: rooms.SessionOpener, game_id: UUID, last_seq: int
+) -> Callable[[], Awaitable[list[dict[str, Any]]]]:
+    async def missed() -> list[dict[str, Any]]:
+        async with sessions() as session:
+            events = await read_events_since(session, game_id, last_seq, CATCH_UP_LIMIT)
+        return [event_message(event) for event in events]
+
+    return missed
 
 
 def _guest_expiry(
@@ -111,6 +144,9 @@ def _authenticator(sessions: rooms.SessionOpener, game_id: str) -> rooms.Authent
             welcome=welcome.model_dump(),
             presence=presence.model_dump(),
             refresh_expiry=refresh,
+            refresh_presence=_current_presence(sessions, actor),
+            catch_up=_catch_up(sessions, parsed, welcome.last_seq),
+            context=actor,
         )
 
     return authenticate
@@ -132,10 +168,14 @@ async def serve_game_room(
     timing: rooms.SocketTiming,
 ) -> None:
     """Run one client's connection to the room of ``game_id`` until it ends."""
+    handlers: dict[str, rooms.MessageHandler] = {}
     try:
-        room = f"game:{UUID(game_id)}"
+        parsed = UUID(game_id)
     except ValueError:
         room = "game:invalid"  # never joined: authentication fails first
+    else:
+        room = f"game:{parsed}"
+        handlers["submit"] = submit_handler(sessions, parsed, room=room, hub=rooms.hub)
     with log_context(game_id=game_id[:64]):
         await rooms.serve(
             websocket,
@@ -143,4 +183,5 @@ async def serve_game_room(
             authenticate=_authenticator(sessions, game_id),
             timing=timing,
             parse=_parse,
+            handlers=handlers,
         )

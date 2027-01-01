@@ -298,12 +298,12 @@ sequenceDiagram
   C->>A: auth {token} within 5 s
   A-->>C: welcome {role, seat, state, last_seq}
   C->>C: apply event optimistically (game-core)
-  C->>A: submit {event_id, type, payload}
+  C->>A: submit {event: {event_id, type, payload}}
   A->>A: authorize (trust mode, role), reduce (Python core)
   A->>DB: one transaction - append event at last_seq+1, update state
   A-->>C: ack {event_id, seq}
   A->>R: publish game:{id} (only after commit)
-  R-->>O: event {seq, ...}
+  R-->>O: event {event: {seq, ...}}
   O->>O: apply in seq order, send sync {since} on a gap
 ```
 

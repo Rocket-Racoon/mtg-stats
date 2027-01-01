@@ -1,4 +1,4 @@
-"""Shapes of the WebSocket ``welcome`` message and presence entries (S-6.3.2).
+"""Shapes of the game room's WebSocket messages and presence entries (S-6.3.2, S-6.3.3).
 
 Apart from ``schemas.py``, which imports from ``games.services``; the room service imports these,
 so one module would be an import cycle. The other socket messages are generic and described in
@@ -27,3 +27,38 @@ class Welcome(BaseModel):
     seat: int | None
     state: dict[str, Any]
     last_seq: int
+
+
+class Submit(BaseModel):
+    """Client to server: ``submit``. The envelope is nested, it has its own ``type``."""
+
+    type: Literal["submit"] = "submit"
+    event: dict[str, Any]
+    """``event_id``, ``type``, ``payload`` and optionally ``on_behalf_of_seat``.
+
+    The server supplies the rest of the CONTRACT.md section 2 envelope (``game_id`` and ``v`` when
+    absent, and always ``seq``, ``ts`` and ``actor``).
+    """
+
+
+class Ack(BaseModel):
+    """To the sender: the event is stored at ``seq`` (the original one for a resent id)."""
+
+    type: Literal["ack"] = "ack"
+    event_id: str
+    seq: int
+
+
+class Reject(BaseModel):
+    """To the sender: nothing was stored. ``event_id`` is null when none could be read."""
+
+    type: Literal["reject"] = "reject"
+    event_id: str | None
+    code: str
+
+
+class Event(BaseModel):
+    """To the whole room, the sender included: one stored envelope."""
+
+    type: Literal["event"] = "event"
+    event: dict[str, Any]

@@ -41,4 +41,4 @@ COPY --chown=app:app . .
 EXPOSE 8000
 # Compose overrides this for the worker and the migrate step. The factory keeps `import app.main`
 # free of side effects.
-CMD ["uvicorn", "--factory", "app.main:create_app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "--factory", "app.main:create_app", "--host", "0.0.0.0", "--port", "8000", "--ws-max-size", "65536"]

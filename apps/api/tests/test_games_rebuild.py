@@ -233,7 +233,11 @@ async def test_the_rebuilt_state_is_the_state_append_event_produced(
         appended = await append_event(app_schema, other, submitted, actor=player_actor())
         assert isinstance(appended, Appended)
     stored, _ = await get_snapshot(app_schema, other)
-    expected = stored.to_json_value() | {"game_id": str(game_id)}
+    # ``append_event`` stamps ``started_at`` itself; the inserted log has a fixed one.
+    expected = stored.to_json_value() | {
+        "game_id": str(game_id),
+        "started_at": result.state.started_at,
+    }
     assert canonical_json(result.state.to_json_value()) == canonical_json(expected)
 
 

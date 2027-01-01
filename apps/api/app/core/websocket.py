@@ -8,8 +8,8 @@ handlers. This module imports no domain.
 Wire format: JSON text frames with a ``type`` key.
 
 - Client to server: ``auth {token}``, ``pong``, and whatever the domain's handlers accept.
-- Server to client: ``welcome``, ``presence {connected}``, ``ping``, ``auth_expired`` and
-  ``error {code}``.
+- Server to client: ``welcome``, ``presence {connected}``, ``ping``, ``auth_expired``,
+  ``error {code}``, and whatever the domain's handlers reply or publish.
 
 Browsers cannot see protocol-level pings, so the heartbeat is made of messages: the server sends
 ``ping`` and the client answers ``pong``. Any message from the client counts as a sign of life.
@@ -21,7 +21,7 @@ import asyncio
 import contextlib
 import json
 import logging
-from collections.abc import Awaitable, Callable, Hashable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Hashable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -93,6 +93,12 @@ class Authenticated:
     ``welcome`` is the payload of the ``welcome`` message and ``presence`` the caller's entry in
     the room's presence list. ``refresh_expiry``, when set, is called on every heartbeat for a
     credential whose end can move (a guest token and the end of its game).
+
+    ``refresh_presence``, when set, is also called on every heartbeat: it returns the caller's
+    current presence entry, or raises :class:`SocketRejectedError` once they may no longer be in
+    the room. ``catch_up`` is called right after the connection joins the room and returns the
+    messages published since ``welcome`` was read (also after a re-authentication); broadcasts
+    wait until they are sent. ``context`` is whatever the domain's handlers need about the caller.
     """
 
     subject: Hashable
@@ -100,6 +106,9 @@ class Authenticated:
     welcome: Mapping[str, Any]
     presence: Mapping[str, Any]
     refresh_expiry: Callable[[], Awaitable[datetime]] | None = None
+    refresh_presence: Callable[[], Awaitable[Mapping[str, Any]]] | None = None
+    catch_up: Callable[[], Awaitable[Sequence[Mapping[str, Any]]]] | None = None
+    context: Any = None
 
 
 Authenticator = Callable[[str], Awaitable[Authenticated]]
@@ -124,9 +133,25 @@ class Connection:
         """
         try:
             async with asyncio.timeout(SEND_TIMEOUT_SECONDS), self._lock:
-                await self.websocket.send_text(json.dumps(message, ensure_ascii=False))
+                await self._write(message)
         except (TimeoutError, WebSocketDisconnect, RuntimeError, OSError):
             logger.info("websocket send failed")
+
+    async def _write(self, message: Mapping[str, Any]) -> None:
+        await self.websocket.send_text(json.dumps(message, ensure_ascii=False))
+
+    @contextlib.asynccontextmanager
+    async def exclusive(
+        self,
+    ) -> AsyncIterator[Callable[[Mapping[str, Any]], Awaitable[None]]]:
+        """Hold back every other send (in arrival order) and yield a sender that goes first."""
+        async with self._lock:
+
+            async def send(message: Mapping[str, Any]) -> None:
+                async with asyncio.timeout(SEND_TIMEOUT_SECONDS):
+                    await self._write(message)
+
+            yield send
 
     async def close(self, code: int) -> None:
         """Close the socket; a client that is already gone is fine."""
@@ -140,6 +165,7 @@ class Hub:
 
     def __init__(self) -> None:
         self._rooms: dict[str, set[Connection]] = {}
+        self._publishing: set[asyncio.Task[None]] = set()
 
     def presence(self, room: str) -> list[Mapping[str, Any]]:
         """The distinct presence entries of the room (two devices of one player count once)."""
@@ -152,10 +178,20 @@ class Hub:
         """Send a message to every connection of the room."""
         await asyncio.gather(*(c.send(message) for c in list(self._rooms.get(room, ()))))
 
+    def publish(self, room: str, message: Mapping[str, Any]) -> None:
+        """Broadcast without waiting for any client; each receives messages in publish order."""
+        task = asyncio.create_task(self.broadcast(room, message))
+        self._publishing.add(task)  # strong reference, as the asyncio docs require
+        task.add_done_callback(self._publishing.discard)
+
+    def add(self, room: str, connection: Connection) -> None:
+        """Add a connection without announcing it (see :meth:`announce`)."""
+        self._rooms.setdefault(room, set()).add(connection)
+
     async def join(self, room: str, connection: Connection) -> None:
         """Add a connection and tell the room who is present."""
-        self._rooms.setdefault(room, set()).add(connection)
-        await self._announce(room)
+        self.add(room, connection)
+        await self.announce(room)
 
     async def leave(self, room: str, connection: Connection) -> None:
         """Remove a connection and tell the room who is present."""
@@ -165,9 +201,10 @@ class Hub:
         members.discard(connection)
         if not members:
             del self._rooms[room]
-        await self._announce(room)
+        await self.announce(room)
 
-    async def _announce(self, room: str) -> None:
+    async def announce(self, room: str) -> None:
+        """Tell the room who is present."""
         await self.broadcast(room, {"type": "presence", "connected": self.presence(room)})
 
 
@@ -210,22 +247,17 @@ async def _authenticate(authenticate: Authenticator, message: dict[str, Any]) ->
         raise _Closed(exc.close_code) from None
 
 
+@dataclass
 class _Session:
     """The state of one connection after ``accept``."""
 
-    def __init__(
-        self,
-        connection: Connection,
-        authenticate: Authenticator,
-        handlers: Mapping[str, MessageHandler],
-        timing: SocketTiming,
-        parse: Callable[[str], Any],
-    ) -> None:
-        self.connection = connection
-        self.authenticate = authenticate
-        self.handlers = handlers
-        self.timing = timing
-        self.parse = parse
+    connection: Connection
+    authenticate: Authenticator
+    handlers: Mapping[str, MessageHandler]
+    timing: SocketTiming
+    parse: Callable[[str], Any]
+    room: str
+    hub: Hub
 
     async def handshake(self) -> Authenticated:
         try:
@@ -282,6 +314,8 @@ class _Session:
                 if now >= next_ping:
                     next_ping = now + self.timing.ping_interval
                     await self.connection.send({"type": "ping"})
+                    if identity.refresh_presence is not None:
+                        await self._recheck(identity.refresh_presence)
                     if identity.refresh_expiry is not None and reauth_by is None:
                         expires_at = await identity.refresh_expiry()
         finally:
@@ -295,9 +329,39 @@ class _Session:
         fresh = await _authenticate(self.authenticate, message)
         if fresh.subject != current.subject:
             raise _Closed(CLOSE_FORBIDDEN)
-        self.connection.presence = fresh.presence
-        await self.connection.send({"type": "welcome", **fresh.welcome})
+        # The new snapshot may be older than an event already delivered: replay what follows
+        # it, ahead of any further broadcast.
+        async with self.connection.exclusive() as send:
+            await send({"type": "welcome", **fresh.welcome})
+            await self._catch_up(fresh, send)
+        await self._set_presence(fresh.presence)
         return fresh
+
+    async def _recheck(self, refresh: Callable[[], Awaitable[Mapping[str, Any]]]) -> None:
+        try:
+            presence = await refresh()
+        except SocketRejectedError as exc:
+            raise _Closed(exc.close_code) from None
+        await self._set_presence(presence)
+
+    async def _set_presence(self, presence: Mapping[str, Any]) -> None:
+        if presence != self.connection.presence:
+            self.connection.presence = presence
+            await self.hub.announce(self.room)
+
+    async def join_room(self, identity: Authenticated) -> None:
+        """Join, then send what was published since ``welcome``, before any broadcast."""
+        async with self.connection.exclusive() as send:
+            self.hub.add(self.room, self.connection)
+            await self._catch_up(identity, send)
+        await self.hub.announce(self.room)
+
+    async def _catch_up(
+        self, identity: Authenticated, send: Callable[[Mapping[str, Any]], Awaitable[None]]
+    ) -> None:
+        if identity.catch_up is not None:
+            for message in await identity.catch_up():
+                await send(message)
 
     async def _dispatch(
         self, identity: Authenticated, message: dict[str, Any], *, expired: bool
@@ -333,12 +397,12 @@ async def serve(
     """
     await websocket.accept()
     connection = Connection(websocket)
-    session = _Session(connection, authenticate, handlers or {}, timing, parse)
+    session = _Session(connection, authenticate, handlers or {}, timing, parse, room, rooms)
     try:
         identity = await session.handshake()
         connection.presence = identity.presence
         await connection.send({"type": "welcome", **identity.welcome})
-        await rooms.join(room, connection)
+        await session.join_room(identity)
         await session.run(identity)
     except _Closed as end:
         if end.code is not None:

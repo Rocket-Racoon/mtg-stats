@@ -81,6 +81,11 @@ SERVER_ONLY_REJECT_CODES: Final = ("forbidden", "undo_window_expired")
 """Codes only the server's authorization layer returns; a reducer MUST NOT (section 6.3)."""
 
 
+UNDO_WINDOW_OWN: Final = 10
+"""A player may revert one of their own this-many most recent events (S-6.6.2, decision D2)."""
+UNDO_WINDOW_GAME: Final = 10
+"""The host may revert one of the game's this-many most recent events (S-6.6.2)."""
+
 SETTING_RANGES: Final = {
     "starting_life": (1, 999),
     "commander_damage_threshold": (1, 99),

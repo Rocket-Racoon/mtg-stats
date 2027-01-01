@@ -91,7 +91,12 @@ def test_spectators_submit_nothing(mode: str, type_: str) -> None:
 @pytest.mark.parametrize("role", ["host", "player"])
 @pytest.mark.parametrize(
     "type_",
-    sorted(set(EVENT_TYPES) - IN_GAME_EVENTS - HOST_ONLY_EVENTS - {"turn_passed", "seat_left"}),
+    sorted(
+        set(EVENT_TYPES)
+        - IN_GAME_EVENTS
+        - HOST_ONLY_EVENTS
+        - {"turn_passed", "seat_left", "event_reverted"}
+    ),
 )
 def test_types_no_rule_allows_are_forbidden(role: RoomRole, type_: str) -> None:
     assert refusal(state("casual"), role, MY_SEAT, event(type_)) == "forbidden"

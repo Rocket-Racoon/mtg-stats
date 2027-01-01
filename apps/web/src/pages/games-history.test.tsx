@@ -220,6 +220,23 @@ describe('game history', () => {
     });
   });
 
+  it('keeps a date field empty when filters are cleared after it was focused', async () => {
+    const { router } = setup(undefined, '/games?date_to=2026-01-31');
+    await list();
+    const to = screen.getByLabelText('To');
+    fireEvent.focus(to);
+    fireEvent.change(to, { target: { value: '2026-02-28' } });
+    await waitFor(() => {
+      expect(router.state.location.search).toContain('date_to=2026-02-28');
+    });
+    fireEvent.blur(to);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('');
+    });
+    expect(to).toHaveValue('');
+  });
+
   it.each([
     ['date_from', '2026-02-31'],
     ['date_to', '2026-13-01'],

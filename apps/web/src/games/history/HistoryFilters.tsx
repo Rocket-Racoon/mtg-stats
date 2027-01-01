@@ -93,7 +93,8 @@ function DateField({
         }}
         onBlur={() => {
           const next = isDate(draft) ? draft : '';
-          setDraft(next);
+          // A redundant update here is replayed after "Clear filters" and restores the old date.
+          if (next !== draft) setDraft(next);
           if (next !== value) onCommit(next);
         }}
       />

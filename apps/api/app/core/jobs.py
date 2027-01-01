@@ -55,6 +55,9 @@ from app.core.db import after_commit
 logger = logging.getLogger(__name__)
 
 KEEP_RESULT_SECONDS = 24 * 3600
+JOB_EXPIRES_EXTRA_MS = 7 * 24 * 3600 * 1000
+"""How long a job waits in the queue past its start time before arq drops it (7 days). arq's
+default is one day, which would lose jobs enqueued while the worker is down over a weekend."""
 DEFAULT_TIMEOUT_SECONDS = 600
 MAX_RETRIES = 3
 RETRY_DELAYS_SECONDS = (10, 60, 300)
@@ -157,6 +160,7 @@ async def get_jobs_pool() -> ArqRedis:
                 job_serializer=serialize_job,
                 job_deserializer=deserialize_job,
                 default_queue_name=settings.worker_queue_name,
+                expires_extra_ms=JOB_EXPIRES_EXTRA_MS,
             )
             _pool_loop = loop
         return _pool

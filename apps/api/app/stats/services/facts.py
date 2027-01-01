@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.cards import services as card_services
@@ -138,7 +138,7 @@ async def refresh_game_stats_job(ctx: dict[str, Any], game_id: str) -> int:
         async with get_sessionmaker()() as session:
             count = await refresh_game_facts(session, UUID(game_id))
             await session.commit()
-    except OperationalError as exc:  # the database is unreachable or restarting
+    except (OperationalError, InterfaceError) as exc:  # unreachable, restarting or disconnected
         raise RetryableJobError("database unavailable") from exc
     return count
 

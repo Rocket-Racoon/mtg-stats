@@ -46,6 +46,13 @@ from app.games.services.events import (
     get_snapshot,
     read_events_since,
 )
+from app.games.services.guest_access import (
+    GameActor,
+    GameActorDep,
+    get_game_actor,
+    guest_access_deadline,
+    issue_guest_token,
+)
 from app.games.services.rebuild import (
     EventRejectedError,
     LogGapError,
@@ -68,6 +75,8 @@ __all__ = [
     "Commander",
     "EventEnvelope",
     "EventRejectedError",
+    "GameActor",
+    "GameActorDep",
     "GameLogCorruptError",
     "GameState",
     "InvalidActorError",
@@ -89,8 +98,11 @@ __all__ = [
     "canonical_json",
     "format_ts",
     "get_event",
+    "get_game_actor",
     "get_snapshot",
+    "guest_access_deadline",
     "initial_state",
+    "issue_guest_token",
     "loads_wire",
     "read_events_since",
     "rebuild_state",

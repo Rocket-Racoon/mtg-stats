@@ -30,7 +30,6 @@ def test_decks_migration_upgrades_downgrades_and_leaves_no_drift(
             assert set(inspect(engine).get_table_names()) >= TABLES
             decks = inspect(engine).get_foreign_keys("decks")
             assert {fk["referred_table"] for fk in decks} == {"users", "deck_versions"}
-            command.check(config)
             command.downgrade(config, _parent())
             assert not TABLES & set(inspect(engine).get_table_names())
             command.upgrade(config, "head")

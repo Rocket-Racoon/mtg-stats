@@ -144,7 +144,8 @@ def revert_refusal(
     ``log`` is the whole log as stored envelopes, in ``seq`` order. A revert of a revert (a redo)
     is judged as one of the original event: same owner, same place in the window. The windows count
     every event that is not an ``event_reverted``, reverted ones included. Only the host reverts
-    another player's event. A target the log does not hold is left to the reducer.
+    another player's event; they may use the game's window or their own (decision R38).
+    A target the log does not hold is left to the reducer.
     """
     events = {event["seq"]: event for event in log}
     payload = submission.get("payload")
@@ -168,11 +169,9 @@ def revert_refusal(
     if original["type"] in _SEAT_ROW_EVENTS:  # ``seat_moved`` only reorders: no row changes
         return "not_revertible"
 
-    limit = UNDO_WINDOW_GAME if role == "host" else UNDO_WINDOW_OWN
-    window = [
-        seq
-        for seq, event in events.items()
-        if event["type"] != "event_reverted"
-        and (role == "host" or event["actor"]["player_id"] == mine)
-    ][-limit:]
+    counted = [event for event in events.values() if event["type"] != "event_reverted"]
+    own = [event["seq"] for event in counted if event["actor"]["player_id"] == mine]
+    window = own[-UNDO_WINDOW_OWN:]
+    if role == "host":  # also a player (decision R38): either window will do
+        window += [event["seq"] for event in counted[-UNDO_WINDOW_GAME:]]
     return None if original["seq"] in window else "undo_window_expired"

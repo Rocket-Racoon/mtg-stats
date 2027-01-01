@@ -120,8 +120,16 @@ async def test_reverts_do_not_count_towards_either_window(
 # --- criterion 2: the host and the game's 10 most recent events ------------------------------
 
 
-@pytest.mark.parametrize("author", ["host", "member", "guest"])
-@pytest.mark.parametrize(("nth_newest", "expected"), [(10, "ack"), (11, "undo_window_expired")])
+@pytest.mark.parametrize(
+    ("author", "nth_newest", "expected"),
+    [
+        ("host", 10, "ack"),
+        ("member", 10, "ack"),
+        ("guest", 10, "ack"),
+        ("member", 11, "undo_window_expired"),
+        ("guest", 11, "undo_window_expired"),
+    ],
+)
 async def test_the_host_reverts_the_games_ten_most_recent_events(
     db_session: AppSession, api_app: FastAPI, author: str, nth_newest: int, expected: str
 ) -> None:
@@ -131,6 +139,20 @@ async def test_the_host_reverts_the_games_ten_most_recent_events(
         await add(db_session, table, "guest")
 
     reply = await revert(app, table, "host", target)
+
+    assert outcome(reply) == expected, reply
+
+
+@pytest.mark.parametrize(("nth_own", "expected"), [(10, "ack"), (11, "undo_window_expired")])
+async def test_the_host_also_has_their_own_window_as_a_player(
+    db_session: AppSession, api_app: FastAPI, nth_own: int, expected: str
+) -> None:
+    table, app = await started(db_session, api_app)
+    mine = [await add(db_session, table, "host") for _ in range(nth_own)]
+    for _ in range(10):  # push all of them out of the game's window
+        await add(db_session, table, "guest")
+
+    reply = await revert(app, table, "host", mine[0])
 
     assert outcome(reply) == expected, reply
 

@@ -90,6 +90,8 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+  position: relative;
+  width: 100%;
 }
 
 .life-button {
@@ -100,6 +102,19 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+
+/*
+ * Out of the flow and above the row: a badge that widens the row would move the buttons between
+ * two taps, and one beside them covers them on a narrow panel.
+ */
+.life-pending {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg);
+  white-space: nowrap;
 }
 
 .life-badge {

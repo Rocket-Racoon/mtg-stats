@@ -64,6 +64,10 @@ export interface SyncEngineOptions {
 // ---------------------------------------------------------------------------
 
 export const RESEND_AFTER_MS = 5000;
+/** The server pings every 15 s, so a connection silent for this long is dead. */
+export const SILENCE_AFTER_MS = 35000;
+/** Further behind than this, the `welcome` snapshot is taken instead of a replay. */
+export const SNAPSHOT_AFTER_EVENTS = 500;
 
 const RECONNECT_BASE_MS = 500;
 const RECONNECT_MAX_MS = 10000;
@@ -102,6 +106,13 @@ export interface SyncEngine {
   start(): void;
   stop(): void;
   /**
+   * Open a fresh connection without waiting for the backoff: the network is back, or the app is in
+   * the foreground again. Does nothing once stopped.
+   */
+  reconnect(): void;
+  /** The network is known to be gone: drop the socket now and retry with the usual backoff. */
+  connectionLost(): void;
+  /**
    * Apply a local action at once and queue it for the server. An event the displayed state cannot
    * accept is not queued and its code is returned.
    */
@@ -111,6 +122,8 @@ export interface SyncEngine {
   /** Server rejections of queued events, for a toast. */
   onReject(listener: (rejection: Rejection) => void): () => void;
 }
+
+type Welcome = Extract<ServerMessage, { type: 'welcome' }>;
 
 interface Pending {
   eventId: string;
@@ -156,6 +169,13 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   let cancelGap: (() => void) | null = null;
   /** The confirmed seq the gap timer was armed at: any progress restarts it. */
   let gapAt = 0;
+  /** A `sync` for the open gap is on its way: the replayed events must not ask again. */
+  let gapAsked = false;
+  /** The `welcome` held back while the missed events are replayed, until `sync` catches up. */
+  let catchUp: { welcome: Welcome; cancel: () => void } | null = null;
+  /** The confirmed state cannot take a stored event: only a new snapshot repairs it. */
+  let broken = false;
+  let cancelSilence: (() => void) | null = null;
 
   const publish = (change: Partial<SyncSnapshot> = {}) => {
     snapshot = {
@@ -207,7 +227,8 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   const send = (entry: Pending) => {
     entry.cancelResend?.();
     entry.cancelResend = null;
-    if (!authed || connection === null) return; // the next `welcome` sends it
+    // Sent by the next `welcome`, or once the replay is done.
+    if (!authed || connection === null || catchUp !== null) return;
     const { event_id, type, payload } = entry.envelope;
     connection.send({
       type: 'submit',
@@ -223,12 +244,21 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     }
     cancelGap?.();
     cancelGap = null;
+    gapAsked = false;
+    endCatchUp();
+  };
+
+  const endCatchUp = () => {
+    catchUp?.cancel();
+    catchUp = null;
   };
 
   const disconnect = () => {
     generation += 1;
     authed = false;
     stopTimers();
+    cancelSilence?.();
+    cancelSilence = null;
     const old = connection;
     connection = null;
     old?.close();
@@ -251,6 +281,19 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     publish({ status: 'offline' });
   };
 
+  /** Restarted by every message from the server. */
+  const watchSilence = () => {
+    cancelSilence?.();
+    cancelSilence = setTimer(() => {
+      cancelSilence = null;
+      reconnectLater();
+    }, SILENCE_AFTER_MS);
+  };
+
+  const requestSync = () => {
+    connection?.send({ type: 'sync', since: confirmed!.last_seq });
+  };
+
   /** Apply one stored event to the confirmed state. */
   const advance = (event: EventEnvelope): boolean => {
     const result = step(confirmed!, log, event);
@@ -262,9 +305,10 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
 
   /**
    * Apply every buffered event that is next in line. Only a stored event is ever confirmed, never
-   * the envelope sent here: the server may rewrite a payload (`game_started.started_at`). A gap,
-   * an ack whose event does not come, or an event this client cannot apply (a revert of something
-   * older than the snapshot) is repaired by a new `welcome`.
+   * the envelope sent here: the server may rewrite a payload (`game_started.started_at`). A gap is
+   * asked for with `sync`. One that stays open, an ack whose event does not come, or an event this
+   * client cannot apply (a revert of something older than the snapshot) is repaired by a new
+   * `welcome`.
    */
   const drain = () => {
     if (confirmed === null) return;
@@ -273,11 +317,18 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       if (event === undefined) break;
       future.delete(event.seq!);
       if (!advance(event)) {
+        broken = true;
         reconnectLater();
         return;
       }
       const stored = pending.find((entry) => entry.eventId === event.event_id);
       if (stored) remove(stored);
+    }
+    if (catchUp !== null) return; // the replay has its own timer
+    if (future.size === 0) gapAsked = false;
+    else if (!gapAsked && authed) {
+      gapAsked = true;
+      requestSync();
     }
     const waiting = future.size > 0 || pending.some((entry) => entry.seq !== null);
     if (!waiting || gapAt !== confirmed.last_seq) {
@@ -293,30 +344,62 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     }
   };
 
-  const onWelcome = (message: Extract<ServerMessage, { type: 'welcome' }>) => {
-    base = message.state;
-    confirmed = message.state;
+  /** The confirmed state is current: drop what it holds and send the rest of the queue. */
+  const resume = (welcome: Welcome) => {
+    endCatchUp();
+    for (const entry of [...pending]) {
+      if (entry.seq !== null && entry.seq <= confirmed!.last_seq) remove(entry);
+    }
+    drain();
+    if (!authed) return;
+    for (const entry of pending) if (entry.seq === null) send(entry);
+    publish({ status: 'online', role: welcome.role, seat: welcome.seat });
+  };
+
+  // Known limitation: a snapshot does not say which event_ids it holds, so an event stored before
+  // a reconnect but never acked shows twice until the resend's `ack` arrives. A replay has no such
+  // gap.
+  const adopt = (welcome: Welcome) => {
+    base = welcome.state;
+    confirmed = welcome.state;
     log = [];
+    broken = false;
+    for (const seq of future.keys()) if (seq <= welcome.last_seq) future.delete(seq);
+    resume(welcome);
+  };
+
+  /**
+   * A client that is behind asks for the missed events and keeps its state until they are in. A
+   * `welcome` that comes back instead is the server's snapshot.
+   */
+  const onWelcome = (message: Welcome) => {
+    const snapshotReply = catchUp !== null;
     authed = true;
     attempts = 0;
     refreshNext = false;
     cancelGap?.();
     cancelGap = null;
-    for (const seq of future.keys()) if (seq <= message.last_seq) future.delete(seq);
-    for (const entry of [...pending]) {
-      if (entry.seq !== null && entry.seq <= message.last_seq) remove(entry);
+    gapAsked = false;
+    endCatchUp();
+    const behind = confirmed === null ? 0 : message.last_seq - confirmed.last_seq;
+    if (snapshotReply || broken || behind <= 0 || behind > SNAPSHOT_AFTER_EVENTS) {
+      adopt(message);
+      return;
     }
-    drain();
-    if (!authed) return;
-    // Known limitation: the snapshot does not say which event_ids it holds, so an event stored
-    // before a reconnect but never acked shows twice until the resend's `ack` arrives.
-    for (const entry of pending) if (entry.seq === null) send(entry);
-    publish({ status: 'online', role: message.role, seat: message.seat });
+    for (const entry of pending) {
+      entry.cancelResend?.();
+      entry.cancelResend = null;
+    }
+    // Without an answer in time, the snapshot in hand is as good.
+    catchUp = { welcome: message, cancel: setTimer(() => adopt(message), RESEND_AFTER_MS) };
+    requestSync();
+    publish({ role: message.role, seat: message.seat });
   };
 
   const onMessage = (raw: unknown) => {
     if (typeof raw !== 'object' || raw === null) return;
     const message = raw as ServerMessage;
+    watchSilence();
     switch (message.type) {
       case 'welcome':
         onWelcome(message);
@@ -342,9 +425,15 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
           future.set(event.seq, event);
           drain();
         }
-        publish();
+        if (catchUp !== null && confirmed!.last_seq >= catchUp.welcome.last_seq) {
+          resume(catchUp.welcome);
+        } else publish();
         return;
       }
+      case 'error':
+        // A server without `sync`: take the snapshot now.
+        if (message.code === 'unknown_message_type' && catchUp !== null) adopt(catchUp.welcome);
+        return;
       case 'ack': {
         const own = pending.find((entry) => entry.eventId === message.event_id);
         if (!own) return; // the broadcast came first
@@ -407,6 +496,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       onMessage: (message) => current(() => onMessage(message)),
       onClose: (code) => current(() => onClose(code)),
     });
+    watchSilence();
     publish({ status: 'connecting' });
   }
 
@@ -420,6 +510,18 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
 
     stop() {
       if (!stopped) giveUp(null);
+    },
+
+    reconnect() {
+      if (stopped) return;
+      cancelReconnect?.();
+      disconnect();
+      attempts = 0;
+      connect();
+    },
+
+    connectionLost() {
+      if (!stopped && connection !== null) reconnectLater();
     },
 
     submit(local) {

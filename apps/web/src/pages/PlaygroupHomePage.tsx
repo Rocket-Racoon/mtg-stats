@@ -2,6 +2,7 @@ import { useEffect, type CSSProperties } from 'react';
 import { Link, useParams } from 'react-router';
 import { usePlaygroup, usePlaygroupPlayers, type PlaygroupPlayer } from '@mtg-stats/api-client';
 import { errorMessage, errorRequestId } from '../errors/message';
+import { NewGameForm } from '../games/NewGameForm';
 import { ActionSlot } from '../playgroups/ActionSlot';
 import { InvitePanel } from '../playgroups/InvitePanel';
 import { useActivePlaygroupStore } from '../playgroups/active-store';
@@ -158,6 +159,11 @@ export function PlaygroupHomePage() {
         ) : (
           <p role="status">Loading people…</p>
         )}
+      </section>
+
+      <section aria-labelledby="new-game-title">
+        <h3 id="new-game-title">New game</h3>
+        <NewGameForm key={data.id} playgroupId={data.id} />
       </section>
 
       <section aria-labelledby="actions-title">

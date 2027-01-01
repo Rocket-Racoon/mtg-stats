@@ -171,10 +171,10 @@ describe('not yet enforced (4.3) really is not enforced', () => {
     expect(apply(lobby(), make('settings_changed', {})).ok).toBe(true);
   });
 
-  it('leaves reverted and voided empty after an event_reverted (no-op handler)', () => {
-    const r = apply(lobby(), make('event_reverted', { target_seq: 1 }));
-    expect(r.ok && r.state.reverted).toEqual([]);
-    expect(r.ok && r.state.voided).toEqual([]);
+  it('rejects an event_reverted given to apply alone: it needs the log (replay, 6.5)', () => {
+    const state = { ...lobby(), last_seq: 1 };
+    const r = apply(state, make('event_reverted', { target_seq: 1 }));
+    expect(r.ok === false && r.error.code).toBe('not_revertible');
   });
 });
 

@@ -107,6 +107,10 @@ class Settings(BaseSettings):
     scryfall_min_interval_ms: int = Field(
         default=100, ge=100, validation_alias="SCRYFALL_MIN_INTERVAL_MS"
     )
+    # Bulk card sync (S-3.1.4): rows per insert into the staging tables.
+    card_sync_batch_size: int = Field(
+        default=1000, ge=1, le=10_000, validation_alias="CARD_SYNC_BATCH_SIZE"
+    )
     # Commander Spellbook client (S-5.2.1); the host is a constant in the client, not a setting.
     spellbook_timeout_seconds: float = Field(
         default=10.0, gt=0, validation_alias="SPELLBOOK_TIMEOUT_SECONDS"

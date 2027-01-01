@@ -188,3 +188,10 @@ class CardSyncRun(IdMixin, Base):
         JSONB, default=dict, server_default=text("'{}'::jsonb")
     )
     error: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Cards whose ``legalities.commander`` / ``game_changer`` this run changed (oracle runs only).
+    commander_legality_changed: Mapped[list[UUID]] = mapped_column(
+        ARRAY(PG_UUID(as_uuid=True)), default=list, server_default=text("'{}'")
+    )
+    game_changer_changed: Mapped[list[UUID]] = mapped_column(
+        ARRAY(PG_UUID(as_uuid=True)), default=list, server_default=text("'{}'")
+    )

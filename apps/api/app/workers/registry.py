@@ -40,6 +40,7 @@ from app.core.logging import log_context
 from app.identity import services as identity_services
 from app.stats import services as stats_services
 from app.system import services as system_services
+from app.workflows import scryfall_daily_sync
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +76,9 @@ JOBS: Mapping[str, JobSpec] = {
     "system.heartbeat": JobSpec(system_services.heartbeat),
     "system.ping": JobSpec(system_services.ping),
     "system.purge_job_runs": JobSpec(system_services.purge_job_runs_job),
+    "workflows.scryfall_daily_sync": JobSpec(
+        scryfall_daily_sync.scryfall_daily_sync_job, timeout=3600
+    ),
 }
 
 

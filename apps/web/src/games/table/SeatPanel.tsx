@@ -54,7 +54,13 @@ export function SeatPanel({
   /** "+" and "−" (Shift for 10) add to the batch; Enter on the seat itself commits it. */
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!canChange || event.ctrlKey || event.metaKey || event.altKey) return;
-    const up = event.key === '+' || event.key === '=' || event.code === 'NumpadAdd';
+    // On some layouts (German, Spanish) Shift and the "+" key report "*".
+    const shiftedPlus =
+      event.shiftKey &&
+      event.key === '*' &&
+      event.code !== 'Digit8' &&
+      event.code !== 'NumpadMultiply';
+    const up = event.key === '+' || event.key === '=' || event.code === 'NumpadAdd' || shiftedPlus;
     const down = event.key === '-' || event.key === '_' || event.code === 'NumpadSubtract';
     if (up || down) {
       event.preventDefault();

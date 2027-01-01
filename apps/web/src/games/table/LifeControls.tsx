@@ -1,5 +1,12 @@
 import { createDeltaBatcher } from '@mtg-stats/game-core';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 
 const HOLD_MS = 500;
 const REPEAT_MS = 600;
@@ -40,6 +47,10 @@ export function useLifeBatch(allowed: boolean, commit: (delta: number) => void) 
     return {
       add: (amount: number) => batcher.add(amount),
       flush: () => batcher.flush(),
+      leave() {
+        stopTimers();
+        batcher.flush();
+      },
       cancel,
       release,
       press(direction: 1 | -1) {
@@ -66,7 +77,9 @@ export function useLifeBatch(allowed: boolean, commit: (delta: number) => void) 
   useEffect(() => {
     if (!allowed) actions.cancel();
   }, [allowed, actions]);
-  useEffect(() => actions.cancel, [actions]);
+  // Leaving the table sends what is pending. A layout cleanup runs before the passive one in
+  // `useLiveGame` that stops the sync engine.
+  useLayoutEffect(() => actions.leave, [actions]);
 
   useEffect(() => {
     if (delta === 0) return;

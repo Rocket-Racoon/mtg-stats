@@ -98,6 +98,8 @@
   font-size: 1.5rem;
   touch-action: manipulation;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .life-badge {

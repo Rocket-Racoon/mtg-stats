@@ -165,6 +165,46 @@ describe('clicking', () => {
   });
 });
 
+describe('a pending batch', () => {
+  it('is sent once when the page is left before it commits', async () => {
+    await open();
+    click(plus());
+    wait(500);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('link', { name: 'Back to the lobby' }));
+    });
+    wait(5000);
+    expect(screen.queryByRole('list', { name: 'Seats' })).not.toBeInTheDocument();
+    expect(submitted()).toEqual([{ seat: 2, delta: 1 }]);
+  });
+
+  it('survives a remote event', async () => {
+    await open();
+    click(plus());
+    act(() =>
+      socket.receive({
+        type: 'event',
+        event: {
+          v: 1,
+          event_id: '00000000-0000-4000-8000-000000000001',
+          game_id: 'game-1',
+          seq: 2,
+          type: 'life_changed',
+          payload: { seat: 2, delta: -6 },
+          actor: { kind: 'player', player_id: 'p2' },
+          on_behalf_of_seat: null,
+          ts: '2027-01-01T00:00:00Z',
+        },
+      }),
+    );
+    expect(life()).toHaveTextContent('34');
+    expect(badge()).toHaveTextContent('+1');
+    wait(1500);
+    expect(submitted()).toEqual([{ seat: 2, delta: 1 }]);
+    expect(life()).toHaveTextContent('35');
+  });
+});
+
 describe('keyboard', () => {
   it('commits right away on Enter, with Shift for 10', async () => {
     await open();
@@ -180,6 +220,19 @@ describe('keyboard', () => {
       { seat: 2, delta: 9 },
       { seat: 2, delta: -10 },
     ]);
+  });
+});
+
+describe('layouts where Shift and "+" give "*"', () => {
+  it('adds 10, but not for the 8 key or the numpad multiply key', async () => {
+    await open();
+    const star = (code: string) =>
+      fireEvent.keyDown(panel('Alice'), { key: '*', code, shiftKey: true });
+    star('Digit8');
+    star('NumpadMultiply');
+    expect(badge()).toBeEmptyDOMElement();
+    star('BracketRight');
+    expect(badge()).toHaveTextContent('+10');
   });
 });
 

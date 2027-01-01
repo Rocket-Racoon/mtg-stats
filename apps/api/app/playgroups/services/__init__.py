@@ -10,6 +10,7 @@ from app.playgroups.services.access import (
     require_playgroup_admin,
     require_playgroup_owner,
 )
+from app.playgroups.services.game_defaults import GameDefaults, game_defaults
 from app.playgroups.services.guests import (
     GuestInfo,
     PlayerNameTakenError,
@@ -69,6 +70,7 @@ __all__ = [
     "AlreadyOwnerError",
     "CommonPlaygroup",
     "CreatedInvite",
+    "GameDefaults",
     "GuestInfo",
     "HouseRulesInfo",
     "InviteInfo",
@@ -95,6 +97,7 @@ __all__ = [
     "create_invite",
     "create_playgroup",
     "create_playgroup_invite",
+    "game_defaults",
     "get_house_rules",
     "get_membership",
     "get_player_profile",

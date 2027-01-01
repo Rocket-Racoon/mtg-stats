@@ -9,7 +9,11 @@ type RegisterRequest = components['schemas']['RegisterRequest'];
 export type TokenResponse = components['schemas']['TokenResponse'];
 export type InvitePreview = components['schemas']['InvitePreviewOut'];
 
+export type Me = components['schemas']['MeResponse'];
+
 export const authKeys = {
+  /** `['identity', 'me', {}]`: the signed-in user. */
+  me: () => queryKey('identity', 'me'),
   invitePreview: (token: string) => queryKey('playgroups', 'invitePreview', { token }),
 };
 
@@ -66,5 +70,14 @@ export function useInvitePreview(token: string) {
     // No abort signal on purpose: StrictMode's mount, unmount, mount would cancel and resend it.
     queryFn: (): Promise<InvitePreview> =>
       client.POST('/api/v1/invites/preview', { body: { token } }),
+  });
+}
+
+/** `GET /api/v1/auth/me`: the signed-in user, including their own `player_id`. */
+export function useMe() {
+  const client = useApiClient();
+  return useQuery({
+    queryKey: authKeys.me(),
+    queryFn: ({ signal }): Promise<Me> => client.GET('/api/v1/auth/me', { signal }),
   });
 }

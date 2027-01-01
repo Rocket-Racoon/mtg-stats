@@ -1,0 +1,353 @@
+"""Generic authenticated WebSocket rooms (S-6.3.2, T-6.3.2.1); S-4.7.6 reuses them.
+
+:func:`serve` runs one connection: the first-message ``auth`` handshake, the application-level
+heartbeat, token expiry with re-authentication, and presence. A domain supplies an
+:data:`Authenticator` (who may join a room, and what ``welcome`` says) and optional message
+handlers. This module imports no domain.
+
+Wire format: JSON text frames with a ``type`` key.
+
+- Client to server: ``auth {token}``, ``pong``, and whatever the domain's handlers accept.
+- Server to client: ``welcome``, ``presence {connected}``, ``ping``, ``auth_expired`` and
+  ``error {code}``.
+
+Browsers cannot see protocol-level pings, so the heartbeat is made of messages: the server sends
+``ping`` and the client answers ``pong``. Any message from the client counts as a sign of life.
+
+Rooms and presence are per process; the Redis fan-out of S-6.3.4 spans processes.
+"""
+
+import asyncio
+import contextlib
+import json
+import logging
+from collections.abc import Awaitable, Callable, Hashable, Mapping
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Annotated, Any, Final
+
+from fastapi import Depends, WebSocket, WebSocketDisconnect
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.db import get_sessionmaker
+
+logger = logging.getLogger(__name__)
+
+CLOSE_GOING_AWAY: Final = 1001
+"""Heartbeat lost."""
+CLOSE_UNSUPPORTED_DATA: Final = 1003
+CLOSE_TOO_BIG: Final = 1009
+CLOSE_INTERNAL_ERROR: Final = 1011
+CLOSE_UNAUTHENTICATED: Final = 4401
+CLOSE_FORBIDDEN: Final = 4403
+CLOSE_NOT_FOUND: Final = 4404
+
+MAX_MESSAGE_BYTES: Final = 64 * 1024
+"""Checked before a message is parsed (the wire reader itself has no size limit)."""
+SEND_TIMEOUT_SECONDS: Final = 5.0
+
+
+@dataclass(frozen=True)
+class SocketTiming:
+    """The protocol's timers, in seconds (overridable in tests)."""
+
+    auth_timeout: float = 5.0
+    ping_interval: float = 15.0
+    heartbeat_timeout: float = 30.0
+    reauth_grace: float = 30.0
+
+
+def get_socket_timing() -> SocketTiming:
+    """FastAPI dependency: the production timers."""
+    return SocketTiming()
+
+
+SocketTimingDep = Annotated[SocketTiming, Depends(get_socket_timing)]
+
+SessionOpener = Callable[[], AbstractAsyncContextManager[AsyncSession]]
+"""Opens a short-lived session. A socket never holds one while it waits for the client."""
+
+
+def get_socket_sessions() -> SessionOpener:
+    """FastAPI dependency: how a socket opens database sessions."""
+    return get_sessionmaker()
+
+
+SocketSessionsDep = Annotated[SessionOpener, Depends(get_socket_sessions)]
+
+
+class SocketRejectedError(Exception):
+    """The authenticator refuses the connection; ``close_code`` is sent to the client."""
+
+    def __init__(self, close_code: int) -> None:
+        super().__init__(close_code)
+        self.close_code = close_code
+
+
+@dataclass(frozen=True)
+class Authenticated:
+    """A successful ``auth`` message.
+
+    ``subject`` identifies the caller: a later ``auth`` on the same socket must give the same one.
+    ``welcome`` is the payload of the ``welcome`` message and ``presence`` the caller's entry in
+    the room's presence list. ``refresh_expiry``, when set, is called on every heartbeat for a
+    credential whose end can move (a guest token and the end of its game).
+    """
+
+    subject: Hashable
+    expires_at: datetime
+    welcome: Mapping[str, Any]
+    presence: Mapping[str, Any]
+    refresh_expiry: Callable[[], Awaitable[datetime]] | None = None
+
+
+Authenticator = Callable[[str], Awaitable[Authenticated]]
+"""Checks a token for one room; raises :class:`SocketRejectedError`."""
+
+MessageHandler = Callable[[Authenticated, dict[str, Any]], Awaitable[Mapping[str, Any] | None]]
+"""Handles one message of an authenticated, unexpired client; the return value is sent back."""
+
+
+class Connection:
+    """One socket. Sends are serialised, because other connections' tasks broadcast to it."""
+
+    def __init__(self, websocket: WebSocket) -> None:
+        self.websocket = websocket
+        self.presence: Mapping[str, Any] = {}
+        self._lock = asyncio.Lock()
+
+    async def send(self, message: Mapping[str, Any]) -> None:
+        """Send one message; a dead or stalled client is logged and ignored.
+
+        The connection's own read loop notices the failure (disconnect or heartbeat).
+        """
+        try:
+            async with asyncio.timeout(SEND_TIMEOUT_SECONDS), self._lock:
+                await self.websocket.send_text(json.dumps(message, ensure_ascii=False))
+        except (TimeoutError, WebSocketDisconnect, RuntimeError, OSError):
+            logger.info("websocket send failed")
+
+    async def close(self, code: int) -> None:
+        """Close the socket; a client that is already gone is fine."""
+        with contextlib.suppress(TimeoutError, WebSocketDisconnect, RuntimeError, OSError):
+            async with asyncio.timeout(SEND_TIMEOUT_SECONDS), self._lock:
+                await self.websocket.close(code)
+
+
+class Hub:
+    """The rooms of this process and who is in them."""
+
+    def __init__(self) -> None:
+        self._rooms: dict[str, set[Connection]] = {}
+
+    def presence(self, room: str) -> list[Mapping[str, Any]]:
+        """The distinct presence entries of the room (two devices of one player count once)."""
+        entries = {
+            json.dumps(c.presence, sort_keys=True): c.presence for c in self._rooms.get(room, ())
+        }
+        return [entries[key] for key in sorted(entries)]
+
+    async def broadcast(self, room: str, message: Mapping[str, Any]) -> None:
+        """Send a message to every connection of the room."""
+        await asyncio.gather(*(c.send(message) for c in list(self._rooms.get(room, ()))))
+
+    async def join(self, room: str, connection: Connection) -> None:
+        """Add a connection and tell the room who is present."""
+        self._rooms.setdefault(room, set()).add(connection)
+        await self._announce(room)
+
+    async def leave(self, room: str, connection: Connection) -> None:
+        """Remove a connection and tell the room who is present."""
+        members = self._rooms.get(room)
+        if members is None or connection not in members:
+            return
+        members.discard(connection)
+        if not members:
+            del self._rooms[room]
+        await self._announce(room)
+
+    async def _announce(self, room: str) -> None:
+        await self.broadcast(room, {"type": "presence", "connected": self.presence(room)})
+
+
+hub = Hub()
+
+
+class _Closed(Exception):  # noqa: N818  (control flow, not an error)
+    """Ends a connection; ``code`` is None when the client already left."""
+
+    def __init__(self, code: int | None = None) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def _read(frame: Mapping[str, Any], parse: Callable[[str], Any]) -> dict[str, Any] | None:
+    """The message object in a received ASGI frame, or None when it is not one."""
+    if frame["type"] == "websocket.disconnect":
+        raise _Closed
+    text = frame.get("text")
+    if text is None:
+        raise _Closed(CLOSE_UNSUPPORTED_DATA)
+    if len(text) > MAX_MESSAGE_BYTES or len(text.encode("utf-8", "replace")) > MAX_MESSAGE_BYTES:
+        raise _Closed(CLOSE_TOO_BIG)
+    try:
+        message = parse(text)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(message, dict) or not isinstance(message.get("type"), str):
+        return None
+    return message
+
+
+async def _authenticate(authenticate: Authenticator, message: dict[str, Any]) -> Authenticated:
+    token = message.get("token")
+    if not isinstance(token, str) or not token:
+        raise _Closed(CLOSE_UNAUTHENTICATED)
+    try:
+        return await authenticate(token)
+    except SocketRejectedError as exc:
+        raise _Closed(exc.close_code) from None
+
+
+class _Session:
+    """The state of one connection after ``accept``."""
+
+    def __init__(
+        self,
+        connection: Connection,
+        authenticate: Authenticator,
+        handlers: Mapping[str, MessageHandler],
+        timing: SocketTiming,
+        parse: Callable[[str], Any],
+    ) -> None:
+        self.connection = connection
+        self.authenticate = authenticate
+        self.handlers = handlers
+        self.timing = timing
+        self.parse = parse
+
+    async def handshake(self) -> Authenticated:
+        try:
+            async with asyncio.timeout(self.timing.auth_timeout):
+                frame = await self.connection.websocket.receive()
+        except TimeoutError:
+            raise _Closed(CLOSE_UNAUTHENTICATED) from None
+        message = _read(frame, self.parse)
+        if message is None or message["type"] != "auth":
+            raise _Closed(CLOSE_UNAUTHENTICATED)
+        return await _authenticate(self.authenticate, message)
+
+    async def run(self, identity: Authenticated) -> None:
+        """Read messages and run the timers until the connection ends (raises ``_Closed``)."""
+        loop = asyncio.get_running_loop()
+        last_seen = loop.time()
+        next_ping = last_seen + self.timing.ping_interval
+        expires_at = identity.expires_at
+        reauth_by: float | None = None  # set once ``auth_expired`` was sent
+        receiving = asyncio.ensure_future(self.connection.websocket.receive())
+        try:
+            while True:
+                now = loop.time()
+                waits = [next_ping - now, last_seen + self.timing.heartbeat_timeout - now]
+                if reauth_by is None:
+                    waits.append((expires_at - datetime.now(UTC)).total_seconds())
+                else:
+                    waits.append(reauth_by - now)
+                done, _ = await asyncio.wait({receiving}, timeout=max(0.0, min(waits)))
+
+                # The timers come first, so a message that arrives late is already refused.
+                now = loop.time()
+                if reauth_by is None and datetime.now(UTC) >= expires_at:
+                    reauth_by = now + self.timing.reauth_grace
+                    await self.connection.send({"type": "auth_expired"})
+
+                if done:
+                    message = _read(receiving.result(), self.parse)
+                    last_seen = loop.time()
+                    receiving = asyncio.ensure_future(self.connection.websocket.receive())
+                    if message is None:
+                        await self.connection.send({"type": "error", "code": "invalid_message"})
+                    elif message["type"] == "auth":
+                        identity = await self._reauthenticate(identity, message)
+                        expires_at, reauth_by = identity.expires_at, None
+                    elif message["type"] != "pong":
+                        await self._dispatch(identity, message, expired=reauth_by is not None)
+
+                now = loop.time()
+                if reauth_by is not None and now >= reauth_by:
+                    raise _Closed(CLOSE_UNAUTHENTICATED)
+                if now - last_seen >= self.timing.heartbeat_timeout:
+                    raise _Closed(CLOSE_GOING_AWAY)
+                if now >= next_ping:
+                    next_ping = now + self.timing.ping_interval
+                    await self.connection.send({"type": "ping"})
+                    if identity.refresh_expiry is not None and reauth_by is None:
+                        expires_at = await identity.refresh_expiry()
+        finally:
+            receiving.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await receiving
+
+    async def _reauthenticate(
+        self, current: Authenticated, message: dict[str, Any]
+    ) -> Authenticated:
+        fresh = await _authenticate(self.authenticate, message)
+        if fresh.subject != current.subject:
+            raise _Closed(CLOSE_FORBIDDEN)
+        self.connection.presence = fresh.presence
+        await self.connection.send({"type": "welcome", **fresh.welcome})
+        return fresh
+
+    async def _dispatch(
+        self, identity: Authenticated, message: dict[str, Any], *, expired: bool
+    ) -> None:
+        if expired:
+            await self.connection.send({"type": "error", "code": "auth_expired"})
+            return
+        handler = self.handlers.get(message["type"])
+        if handler is None:
+            await self.connection.send({"type": "error", "code": "unknown_message_type"})
+            return
+        reply = await handler(identity, message)
+        if reply is not None:
+            await self.connection.send(reply)
+
+
+async def serve(
+    websocket: WebSocket,
+    *,
+    room: str,
+    authenticate: Authenticator,
+    timing: SocketTiming,
+    handlers: Mapping[str, MessageHandler] | None = None,
+    parse: Callable[[str], Any] = json.loads,
+    rooms: Hub = hub,
+) -> None:
+    """Run one connection to ``room`` until either side ends it.
+
+    The socket closes with 4401 when no valid ``auth`` message arrives in time, or an expired
+    credential is not renewed within the grace period; with the authenticator's close code when
+    it refuses; with 1001 when the client stops answering the heartbeat; with 1003 or 1009 for a
+    binary or oversized message; and with 1011 on an unexpected error.
+    """
+    await websocket.accept()
+    connection = Connection(websocket)
+    session = _Session(connection, authenticate, handlers or {}, timing, parse)
+    try:
+        identity = await session.handshake()
+        connection.presence = identity.presence
+        await connection.send({"type": "welcome", **identity.welcome})
+        await rooms.join(room, connection)
+        await session.run(identity)
+    except _Closed as end:
+        if end.code is not None:
+            logger.info("websocket closed by the server with %s", end.code)
+            await connection.close(end.code)
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        logger.exception("websocket connection failed")
+        await connection.close(CLOSE_INTERNAL_ERROR)
+    finally:
+        await rooms.leave(room, connection)

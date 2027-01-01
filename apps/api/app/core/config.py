@@ -70,6 +70,13 @@ class Settings(BaseSettings):
         default=30, ge=1, le=365, validation_alias="REFRESH_TOKEN_TTL_DAYS"
     )
 
+    guest_token_max_days: int = Field(
+        default=7, ge=1, le=30, validation_alias="GUEST_TOKEN_MAX_DAYS"
+    )
+    guest_token_grace_hours: int = Field(
+        default=24, ge=1, le=168, validation_alias="GUEST_TOKEN_GRACE_HOURS"
+    )
+
     signin_max_failures_per_username: int = Field(
         default=5, ge=1, validation_alias="SIGNIN_MAX_FAILURES_PER_USERNAME"
     )

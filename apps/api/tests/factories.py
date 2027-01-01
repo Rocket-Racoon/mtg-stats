@@ -11,8 +11,16 @@ from uuid import UUID, uuid4
 import factory
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.brackets.models import (
+    BracketCategoryCard,
+    BracketComboPolicy,
+    BracketConstraint,
+    BracketRuleSet,
+    RuleCategory,
+)
 from app.cards.models import Card, Printing
 from app.core.ids import uuid7
+from app.decks.models import Deck, DeckCard, DeckVersion
 from app.games.core import initial_state
 from app.games.models import Game
 from app.identity.models import Player, User
@@ -252,6 +260,163 @@ class DoubleFacedPrintingFactory(PrintingFactory):
     )
 
 
+class DeckFactory(BaseFactory):
+    """A text deck with no version. Persist the owner first and pass ``owner_id=user.id``."""
+
+    class Meta:
+        model = Deck
+
+    id = factory.LazyFunction(uuid7)
+    owner_id = factory.LazyFunction(uuid7)
+    name = factory.Sequence(lambda n: f"Deck {n}")
+    source = "text"
+    source_url = ""
+    current_version_id = None
+    archived_at = None
+    created_at = factory.LazyFunction(lambda: datetime.now(UTC))
+    updated_at = factory.LazyFunction(lambda: datetime.now(UTC))
+
+
+class DeckVersionFactory(BaseFactory):
+    """A version without cards. Persist its deck first and pass ``deck_id=deck.id``."""
+
+    class Meta:
+        model = DeckVersion
+
+    id = factory.LazyFunction(uuid7)
+    deck_id = factory.LazyFunction(uuid7)
+    number = factory.Sequence(lambda n: n + 1)
+    used_in_game = False
+    created_at = factory.LazyFunction(lambda: datetime.now(UTC))
+
+
+class DeckCardFactory(BaseFactory):
+    """A main-board line. Persist the version and the card first; pass ``version_id`` and
+    ``oracle_id`` (and ``printing_id`` to pin a printing)."""
+
+    class Meta:
+        model = DeckCard
+
+    id = factory.LazyFunction(uuid7)
+    version_id = factory.LazyFunction(uuid7)
+    oracle_id = factory.LazyFunction(uuid4)
+    printing_id = None
+    quantity = 1
+    board = "main"
+    category = ""
+
+
 def _as_uuid(value: object) -> UUID:
     assert isinstance(value, UUID)
     return value
+
+
+class RuleSetFactory(BaseFactory):
+    """A draft bracket rule set with a unique version label and no child rows."""
+
+    class Meta:
+        model = BracketRuleSet
+
+    id = factory.LazyFunction(uuid7)
+    version_label = factory.Sequence(lambda n: f"test-v{n}")
+    effective_date = date(2026, 1, 1)
+    source_url = "https://example.com/rules"
+    retrieved_on = date(2026, 1, 2)
+    status = "draft"
+    notes = ""
+    assumed_bracket = 2
+    published_at = None
+    created_at = factory.LazyFunction(lambda: datetime.now(UTC))
+    updated_at = factory.LazyFunction(lambda: datetime.now(UTC))
+
+
+class PublishedRuleSetFactory(RuleSetFactory):
+    """The same rule set, already published (so immutable)."""
+
+    status = "published"
+    published_at = factory.LazyFunction(lambda: datetime.now(UTC))
+
+
+class CategoryCardFactory(BaseFactory):
+    """A card in a category list; pass ``rule_set_id`` and ``oracle_id`` of an existing card."""
+
+    class Meta:
+        model = BracketCategoryCard
+
+    id = factory.LazyFunction(uuid7)
+    category = RuleCategory.GAME_CHANGER.value
+
+
+class ConstraintFactory(BaseFactory):
+    """A hard constraint that allows the category without a limit."""
+
+    class Meta:
+        model = BracketConstraint
+
+    id = factory.LazyFunction(uuid7)
+    bracket = 3
+    category = RuleCategory.GAME_CHANGER.value
+    allowed = True
+    max_count = None
+    enforcement = "hard"
+
+
+class ComboPolicyFactory(BaseFactory):
+    """A policy counting two-card combos with the ``infinite`` or ``win`` result tags."""
+
+    class Meta:
+        model = BracketComboPolicy
+
+    id = factory.LazyFunction(uuid7)
+    bracket = 3
+    combo_card_count = 2
+    combo_result_tags = factory.LazyFunction(lambda: ["infinite", "win"])
+    intent_dependent = False
+    description = ""
+
+
+async def create_synthetic_rule_set(
+    session: AsyncSession, *, published: bool = False, cards_per_category: int = 2
+) -> BracketRuleSet:
+    """A small, fully populated rule set for engine tests; no real card lists.
+
+    Creates ``cards_per_category`` synthetic cards per category (in ``rule_set.category_cards``),
+    a constraint for each bracket 1-5 and category (tighter in the low brackets: Brackets 1-2
+    forbid game changers, Bracket 3 allows 3, 4-5 have no limit) and a combo policy per bracket
+    (Brackets 1-2 intent dependent). The relationships are loaded.
+    """
+    rule_set = await create(session, PublishedRuleSetFactory if published else RuleSetFactory)
+    for category in RuleCategory:
+        cards = await create_batch(session, CardFactory, cards_per_category)
+        session.add_all(
+            CategoryCardFactory.build(
+                rule_set_id=rule_set.id, category=category.value, oracle_id=card.oracle_id
+            )
+            for card in cards
+        )
+        for bracket in range(1, 6):
+            limited = category is RuleCategory.GAME_CHANGER
+            session.add(
+                ConstraintFactory.build(
+                    rule_set_id=rule_set.id,
+                    bracket=bracket,
+                    category=category.value,
+                    allowed=bracket >= 3 or not limited,
+                    max_count=(0 if bracket < 3 else 3 if bracket == 3 else None)
+                    if limited
+                    else None,
+                    enforcement="hard" if bracket < 4 else "advisory",
+                )
+            )
+    for bracket in range(1, 6):
+        session.add(
+            ComboPolicyFactory.build(
+                rule_set_id=rule_set.id,
+                bracket=bracket,
+                intent_dependent=bracket <= 2,
+                description=f"Synthetic bracket {bracket}",
+            )
+        )
+    await session.flush()
+    await session.refresh(rule_set, ["category_cards", "constraints", "combo_policies"])
+    return rule_set

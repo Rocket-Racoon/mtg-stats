@@ -1,4 +1,4 @@
-"""Shapes of the game room's WebSocket messages and presence entries (S-6.3.2, S-6.3.3).
+"""Shapes of the game room's WebSocket messages and presence entries (S-6.3.2, S-6.3.3, S-6.3.6).
 
 Apart from ``schemas.py``, which imports from ``games.services``; the room service imports these,
 so one module would be an import cycle. The other socket messages are generic and described in
@@ -39,6 +39,17 @@ class Submit(BaseModel):
     The server supplies the rest of the CONTRACT.md section 2 envelope (``game_id`` and ``v`` when
     absent, and always ``seq``, ``ts`` and ``actor``).
     """
+
+
+class Sync(BaseModel):
+    """Client to server: ``sync``, the events after ``since``.
+
+    Answered with ``event`` messages, or with ``welcome`` as the snapshot (``services.room``).
+    """
+
+    type: Literal["sync"] = "sync"
+    since: int
+    """The last ``seq`` the client holds."""
 
 
 class Ack(BaseModel):

@@ -1167,7 +1167,7 @@ Reducer vectors are named `accept-*` (the events are accepted and the final stat
 
 ## 9. Game socket messages
 
-Story: S-6.3.2 (`auth`, `welcome`, `presence`, the heartbeat, `auth_expired`, `error`, close codes). `submit`, `sync`, `ack`, `reject` and `event` are **served from S-6.3.3**: until then the server answers `submit` and `sync` with `error {code: "unknown_message_type"}`. The TypeScript types are in `src/socket-messages.ts`. These messages are not part of the event log and do not affect `v`.
+Story: S-6.3.2 (`auth`, `welcome`, `presence`, the heartbeat, `auth_expired`, `error`, close codes). `submit`, `ack`, `reject` and `event` are served from S-6.3.3, and `sync` from S-6.3.6. The TypeScript types are in `src/socket-messages.ts`. These messages are not part of the event log and do not affect `v`.
 
 ### 9.1 Framing and handshake
 
@@ -1179,12 +1179,12 @@ Story: S-6.3.2 (`auth`, `welcome`, `presence`, the heartbeat, `auth_expired`, `e
 
 ### 9.2 Client to server
 
-| type     | Other keys                         | Notes                                     |
-| -------- | ---------------------------------- | ----------------------------------------- |
-| `auth`   | `token`                            | A user access token or a guest token.     |
-| `pong`   | none                               | The answer to `ping`.                     |
-| `submit` | `event: {event_id, type, payload}` | Served from S-6.3.3.                      |
-| `sync`   | `since`                            | The last `seq` held. Served from S-6.3.3. |
+| type     | Other keys                         | Notes                                    |
+| -------- | ---------------------------------- | ---------------------------------------- |
+| `auth`   | `token`                            | A user access token or a guest token.    |
+| `pong`   | none                               | The answer to `ping`.                    |
+| `submit` | `event: {event_id, type, payload}` | Served from S-6.3.3.                     |
+| `sync`   | `since`                            | The last `seq` held. Answered as in 9.3. |
 
 The event of `submit` is nested because its `type` (section 4) would otherwise collide with the message's `type`.
 
@@ -1201,23 +1201,30 @@ The event of `submit` is nested because its `type` (section 4) would otherwise c
 | `reject`       | `event_id`, `code`                  | A code of 6.2 or 6.3. Nothing is stored or broadcast. Served from S-6.3.3.                                |
 | `event`        | `event`                             | A stored envelope (section 2), with `seq` and `ts`. Served from S-6.3.3.                                  |
 
-The `spectator` role is not granted until S-6.8.1. Clients apply events in strictly increasing `seq` and send `sync {since}` on a gap; the answer to a client more than 500 events behind is a snapshot, whose message shape S-6.3.3 or a later story defines.
+The `spectator` role is not granted until S-6.8.1. Clients apply events in strictly increasing `seq` and send `sync {since}` on a gap, `since` being the last `seq` they hold. The server answers:
 
-A client that reconnects behind keeps its state and sends `sync {since}` after the new `welcome`; the answer is the missed `event` messages in `seq` order, and it resends its queued events once it holds `welcome.last_seq`. A `welcome` in reply to `sync` is taken as the snapshot (the proposed shape for the fallback). A client more than 500 events behind, or answered with `unknown_message_type` or not at all, takes the `welcome` it already has.
+- **up to date** (`since` equals `last_seq`): nothing;
+- **up to 500 events behind**: the missed `event` messages in `seq` order;
+- **more than 500 events behind, or `since` greater than `last_seq`**: a `welcome`, which is the snapshot;
+- **`since` missing or not a non-negative integer**: `error {code: "invalid_message"}`, and the socket stays open.
+
+An `event` published while the answer is being sent follows it, so a client may receive an `event` it already holds and MUST ignore it. The server never skips a message and carries on: when it cannot deliver one in time it closes the socket with 1001, and the client reconnects and syncs.
+
+A client that reconnects behind keeps its state and sends `sync {since}` after the new `welcome`, and resends its queued events once it holds `welcome.last_seq`. A client more than 500 events behind, or not answered in time, takes the `welcome` it already has.
 
 ### 9.4 Error codes
 
-| code                   | Meaning                                                |
-| ---------------------- | ------------------------------------------------------ |
-| `invalid_message`      | The text is not a JSON object with a string `type`.    |
-| `unknown_message_type` | The server has no handler for the `type`.              |
-| `auth_expired`         | The message was refused because the token has expired. |
+| code                   | Meaning                                                                          |
+| ---------------------- | -------------------------------------------------------------------------------- |
+| `invalid_message`      | The text is not a JSON object with a string `type`, or `sync` has a bad `since`. |
+| `unknown_message_type` | The server has no handler for the `type`.                                        |
+| `auth_expired`         | The message was refused because the token has expired.                           |
 
 ### 9.5 Close codes
 
 | code | Meaning                                                                                                                                   |
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 1001 | The client stopped answering the heartbeat.                                                                                               |
+| 1001 | The client stopped answering the heartbeat, or did not take a message in time.                                                            |
 | 1003 | A binary frame.                                                                                                                           |
 | 1009 | A message over 64 KiB.                                                                                                                    |
 | 1011 | An unexpected server error.                                                                                                               |

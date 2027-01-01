@@ -1,21 +1,24 @@
-import type { GameState } from '@mtg-stats/game-core';
-import { useCallback, useEffect, useState } from 'react';
+import { canConcede, canPassTurn, type GameState } from '@mtg-stats/game-core';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { EndGameDialog } from '../games/results/EndGameDialog';
 import { FinalResults, PendingResults } from '../games/results/EndOfGame';
 import { TableAnnouncer, TableView } from '../games/table/TableView';
+import { TurnBar } from '../games/table/TurnBar';
 import { seatName } from '../games/table/seat-info';
 import { useConnectionNotice } from '../games/useConnectionNotice';
 import { findGuestSeat, useGuestSeats } from '../games/guest-seats';
 import { useLiveGame, type LiveGame } from '../games/useLiveGame';
 import { useSession } from '../session/session';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { useToastStore } from '../ui/toasts';
 
 const showRefused = () => useToastStore.getState().push('error', 'A change was not accepted.');
 
-function phaseText(state: GameState): string {
+/** What to say instead of the turn bar, which is shown while the game is `active`. */
+function phaseText(state: GameState): string | null {
   if (state.phase === 'lobby') return 'In the lobby. The game has not started.';
-  if (state.phase === 'active') return `Turn ${state.turn}, round ${state.round}`;
+  if (state.phase === 'active') return null;
   if (state.phase === 'ending') return 'The game is ending.';
   if (state.phase === 'abandoned') return 'The game was abandoned.';
   const winner = state.seats.find((s) => s.seat === state.winner_seat);
@@ -47,6 +50,9 @@ function Table({
   const [endOpen, setEndOpen] = useState(false);
   const [showTable, setShowTable] = useState(false);
   const notice = useConnectionNotice(live);
+  const [concedeSeat, setConcedeSeat] = useState<number | null>(null);
+  const concedeFocusRef = useRef<HTMLElement | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   // The end of the game follows what the server has stored, not an optimistic change (S-6.7.1).
   const phase = live.confirmed?.phase;
   const over = phase === 'ending' || phase === 'finished';
@@ -54,12 +60,24 @@ function Table({
   // Left `active`: the dialog must not come back when a revert reopens the game.
   if (endOpen && phase !== 'active') setEndOpen(false);
   if (showTable && !over) setShowTable(false);
+  const role = live.status === 'closed' ? null : live.role;
+  // Closed once it can no longer be done: eliminated meanwhile, game over or disconnected for good.
+  if (
+    concedeSeat !== null &&
+    !(live.state && canConcede(live.state, role, live.seat, concedeSeat))
+  ) {
+    setConcedeSeat(null);
+  }
   const changeLife = useCallback(
     (seat: number, delta: number) => {
       if (!submit({ type: 'life_changed', payload: { seat, delta } }).ok) showRefused();
     },
     [submit],
   );
+  const askToConcede = useCallback((seat: number, opener: HTMLElement | null) => {
+    concedeFocusRef.current = opener;
+    setConcedeSeat(seat);
+  }, []);
   useEffect(() => {
     if (!rejection) return;
     showRefused();
@@ -68,8 +86,21 @@ function Table({
   return (
     <section className="table-page" aria-labelledby="page-title">
       <div className="table-bar">
-        <h2 id="page-title">Game table</h2>
-        {live.state && <p>{phaseText(live.state)}</p>}
+        <h2 id="page-title" ref={headingRef} tabIndex={-1}>
+          Game table
+        </h2>
+        {live.state && phaseText(live.state) && <p>{phaseText(live.state)}</p>}
+        {live.state?.phase === 'active' && (
+          <TurnBar
+            state={live.state}
+            canPass={canPassTurn(live.state, role, live.seat)}
+            // One pass at a time: a double click must not skip a player.
+            passing={live.state.turn !== live.confirmed?.turn}
+            onPassTurn={() => {
+              if (!submit({ type: 'turn_passed', payload: {} }).ok) showRefused();
+            }}
+          />
+        )}
         <p role="status">{connectionText(live, notice)}</p>
         {phase === 'ending' && (
           <p className="ending-banner">
@@ -97,8 +128,9 @@ function Table({
             <TableView
               state={live.state}
               mySeat={live.seat}
-              role={live.status === 'closed' ? null : live.role}
+              role={role}
               onLifeChange={changeLife}
+              onConcede={askToConcede}
             />
           </div>
           {over && (
@@ -126,6 +158,24 @@ function Table({
             if (!submit({ type: 'game_end_requested', payload }).ok) showRefused();
           }}
         />
+      )}
+      {concedeSeat !== null && (
+        <ConfirmDialog
+          title="Concede the game?"
+          confirmLabel="Concede"
+          returnFocusRef={concedeFocusRef}
+          onCancel={() => setConcedeSeat(null)}
+          onConfirm={() => {
+            // The seat menu goes away with the seat, so the focus needs another home.
+            concedeFocusRef.current = headingRef.current;
+            setConcedeSeat(null);
+            if (!submit({ type: 'player_conceded', payload: { seat: concedeSeat } }).ok) {
+              showRefused();
+            }
+          }}
+        >
+          <p>You will be eliminated from this game.</p>
+        </ConfirmDialog>
       )}
       <TableAnnouncer confirmed={live.confirmed} />
     </section>

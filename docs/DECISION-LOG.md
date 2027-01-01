@@ -54,6 +54,7 @@ Added here as they happen.
 | R31 | 2027-01-01 | Pull the game history list (S-7.3.1 and the web part of S-7.3.2, phase 2) forward, leaving the amended flag and replay unmet. | R1 asks for history in the working app; their dependencies (S-6.7.6, S-7.3.3) are not needed to list games. |
 | R32 | 2027-01-01 | Merge the stats facts without the amendment refresh (S-7.1.1); S-6.7.6 must enqueue it and test it. | There is no amendment service yet. #272 stays open. |
 | R33 | 2027-01-01 | The history endpoint takes an optional `tz` parameter (default UTC) for dates and date filters (S-7.3.1). | No time zone is stored until S-2.4.7, which should then become the default. |
+| R34 | 2027-01-01 | Win rates count seats: a commander in two seats of one game counts as two games, and seats without the grouped value (name-only, no deck, unknown commander) are left out (S-7.1.2). | Wins can then never exceed games. |
 
 ## Mistakes
 

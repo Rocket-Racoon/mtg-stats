@@ -1,7 +1,9 @@
 import type { EliminationReason, GameState, Seat } from '@mtg-stats/game-core';
 import type { KeyboardEvent } from 'react';
+import type { DamageRequest } from './DamageDialog';
+import { Draggable } from './Draggable';
 import { LifeControls, useLifeBatch } from './LifeControls';
-import { SeatMenu } from './SeatMenu';
+import { SeatMenu, type SeatMenuItem } from './SeatMenu';
 import {
   REASON_LABEL,
   commanderName,
@@ -41,6 +43,7 @@ export function SeatPanel({
   canChange,
   onLifeChange,
   onConcede,
+  onDeal,
 }: {
   state: GameState;
   seat: Seat;
@@ -49,11 +52,33 @@ export function SeatPanel({
   onLifeChange: (seat: number, delta: number) => void;
   /** Given only when this seat may be conceded from this device. */
   onConcede?: (seat: number, opener: HTMLElement | null) => void;
+  /** Given only when this device may deal damage from this seat. */
+  onDeal?: (request: DamageRequest, opener: HTMLElement | null) => void;
 }) {
   const active = isActiveSeat(state, seat);
   const reason = seat.elimination_reason;
   const damage = damageReceived(state, seat.seat);
   const batch = useLifeBatch(canChange, (delta) => onLifeChange(seat.seat, delta));
+
+  const menu: SeatMenuItem[] = [];
+  if (onDeal) {
+    menu.push({
+      label: 'Deal damage…',
+      onSelect: (opener) =>
+        onDeal(
+          {
+            source: seat.seat,
+            commander: 0,
+            target: null,
+            kinds: ['commander', 'damage', 'drain'],
+          },
+          opener,
+        ),
+    });
+  }
+  if (onConcede) {
+    menu.push({ label: 'Concede', onSelect: (opener) => onConcede(seat.seat, opener) });
+  }
 
   /** "+" and "−" (Shift for 10) add to the batch; Enter on the seat itself commits it. */
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -91,10 +116,21 @@ export function SeatPanel({
         {active && <span className="seat-badge">Turn</span>}
         {state.monarch === seat.seat && <Icon path={CROWN} label="Monarch" />}
         {state.initiative === seat.seat && <Icon path={DUNGEON} label="Initiative" />}
-        {onConcede && <SeatMenu onConcede={(opener) => onConcede(seat.seat, opener)} />}
+        {menu.length > 0 && <SeatMenu items={menu} />}
       </div>
       <LifeControls name={seatName(seat)} allowed={canChange} batch={batch}>
-        <div className="seat-life">{seat.life}</div>
+        {onDeal ? (
+          <Draggable
+            id={`life-${seat.seat}`}
+            data={{ type: 'life', seat: seat.seat }}
+            label={`Drag ${seatName(seat)}'s life total to damage or drain`}
+            className="seat-life"
+          >
+            {seat.life}
+          </Draggable>
+        ) : (
+          <div className="seat-life">{seat.life}</div>
+        )}
       </LifeControls>
       {reason && (
         <div className="seat-out">
@@ -103,11 +139,25 @@ export function SeatPanel({
         </div>
       )}
       <ul className="seat-list" aria-label="Commanders">
-        {seat.commanders.map((_, i) => (
-          <li key={i}>
-            {commanderName(seat, i)} (tax {(seat.commander_cast[i] ?? 0) * 2})
-          </li>
-        ))}
+        {seat.commanders.map((_, i) => {
+          const text = `${commanderName(seat, i)} (tax ${(seat.commander_cast[i] ?? 0) * 2})`;
+          return (
+            <li key={i}>
+              {onDeal ? (
+                <Draggable
+                  id={`commander-${seat.seat}-${i}`}
+                  data={{ type: 'commander', seat: seat.seat, commander: i }}
+                  label={`Drag commander damage from ${commanderName(seat, i)}`}
+                  className="commander-chip"
+                >
+                  {text}
+                </Draggable>
+              ) : (
+                text
+              )}
+            </li>
+          );
+        })}
       </ul>
       <ul className="seat-list" aria-label="Counters">
         {seat.poison > 0 && <li>Poison {seat.poison}</li>}

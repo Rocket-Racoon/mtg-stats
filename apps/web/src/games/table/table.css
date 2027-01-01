@@ -126,6 +126,7 @@
 
 .seat-life {
   font-size: 3.5rem;
+  min-width: 3ch;
   font-weight: 700;
   line-height: 1;
 }
@@ -186,6 +187,72 @@
   stroke: currentcolor;
   stroke-width: 2;
   vertical-align: middle;
+}
+
+.draggable {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+button.seat-life {
+  /* As wide as the plain total: 3ch plus the padding and the border. */
+  min-width: calc(3ch + 0.5rem + 2px);
+  padding: 0 0.25rem;
+  border: 1px dashed var(--border);
+  border-radius: 0.25rem;
+  background: none;
+  color: inherit;
+}
+
+.table-seats > li[data-drop] {
+  outline: 3px dashed var(--accent);
+}
+
+.table-seats > li[data-drop='over'] {
+  outline-style: solid;
+}
+
+.drag-preview {
+  display: inline-block;
+  padding: 0.25rem 0.5rem;
+  border: 2px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  white-space: nowrap;
+}
+
+.damage-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.damage-form fieldset label {
+  display: block;
+  min-height: 2.75rem;
+}
+
+.damage-form select,
+.stepper button,
+.stepper input {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.stepper input {
+  width: 5rem;
+  margin-left: 0.25rem;
 }
 
 .seat-list {

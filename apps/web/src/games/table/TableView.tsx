@@ -1,8 +1,18 @@
-import { canChangeLife, canConcede, type GameState, type RoomRole } from '@mtg-stats/game-core';
+import { DndContext, DragOverlay, type Active, type DragEndEvent } from '@dnd-kit/core';
+import {
+  canChangeLife,
+  canConcede,
+  canDealFrom,
+  type GameState,
+  type RoomRole,
+} from '@mtg-stats/game-core';
 import { useState } from 'react';
 import { describeChanges } from './announce';
+import type { DamageRequest } from './DamageDialog';
+import { collisionDetection, useTableSensors, type DragData, type SeatDropData } from './drag';
+import { SeatDrop } from './SeatDrop';
 import { SeatPanel } from './SeatPanel';
-import { seatsInOrder } from './seat-info';
+import { commanderName, seatName, seatsInOrder } from './seat-info';
 import { SEAT_SPAN, seatSlots } from './seat-slots';
 
 /**
@@ -31,6 +41,7 @@ export function TableView({
   role,
   onLifeChange,
   onConcede,
+  onDeal,
 }: {
   state: GameState;
   mySeat: number | null;
@@ -39,30 +50,97 @@ export function TableView({
   onLifeChange: (seat: number, delta: number) => void;
   /** The own seat's menu chose "Concede"; `opener` takes the focus back on cancel. */
   onConcede: (seat: number, opener: HTMLElement | null) => void;
+  /** Damage was started from a seat, by a drag or from its menu. */
+  onDeal: (request: DamageRequest, opener: HTMLElement | null) => void;
 }) {
   const seats = seatsInOrder(state);
   const slots = seatSlots(seats.length);
+  const sensors = useTableSensors();
+  const [dragged, setDragged] = useState<DragData | null>(null);
+
+  const nameOf = (id: number) => {
+    const seat = state.seats.find((s) => s.seat === id);
+    return seat ? seatName(seat) : `Seat ${id}`;
+  };
+  const what = (drag: DragData) => {
+    const seat = state.seats.find((s) => s.seat === drag.seat);
+    return drag.type === 'commander' && seat
+      ? `commander damage from ${commanderName(seat, drag.commander)}`
+      : `damage from ${nameOf(drag.seat)}`;
+  };
+  const picked = (active: Active) => what(active.data.current as DragData);
+  const target = (data: unknown) => nameOf((data as SeatDropData).seat);
+
+  const onDragEnd = ({ active, over, activatorEvent }: DragEndEvent) => {
+    setDragged(null);
+    const drag = active.data.current as DragData;
+    if (!over) return;
+    const { seat } = over.data.current as SeatDropData;
+    const opener = activatorEvent.target instanceof HTMLElement ? activatorEvent.target : null;
+    onDeal(
+      drag.type === 'commander'
+        ? {
+            source: drag.seat,
+            commander: drag.commander,
+            target: seat,
+            kinds: ['commander', 'damage', 'drain'],
+          }
+        : { source: drag.seat, commander: 0, target: seat, kinds: ['damage', 'drain'] },
+      opener,
+    );
+  };
+
   if (seats.length === 0) return <p>No one is seated yet.</p>;
   return (
-    <ol className="table-seats" aria-label="Seats">
-      {seats.map((seat, i) => (
-        <li
-          key={seat.seat}
-          style={{
-            gridColumn: `${slots[i]?.column} / span ${SEAT_SPAN}`,
-            gridRow: `${slots[i]?.row} / span ${SEAT_SPAN}`,
-          }}
-        >
-          <SeatPanel
-            state={state}
-            seat={seat}
-            isMine={mySeat === seat.seat}
-            canChange={canChangeLife(state, role, mySeat, seat.seat)}
-            onLifeChange={onLifeChange}
-            onConcede={canConcede(state, role, mySeat, seat.seat) ? onConcede : undefined}
-          />
-        </li>
-      ))}
-    </ol>
+    <DndContext
+      sensors={sensors}
+      collisionDetection={collisionDetection}
+      onDragStart={({ active }) => setDragged(active.data.current as DragData)}
+      onDragCancel={() => setDragged(null)}
+      onDragEnd={onDragEnd}
+      accessibility={{
+        screenReaderInstructions: {
+          draggable:
+            'Press space to pick up, the arrow keys to choose a seat, space to drop, ' +
+            'or escape to cancel.',
+        },
+        announcements: {
+          onDragStart: ({ active }) => `Picked up ${picked(active)}.`,
+          onDragOver: ({ over }) => (over ? `Over ${target(over.data.current)}.` : undefined),
+          onDragEnd: ({ active, over }) =>
+            over
+              ? `Dropped ${picked(active)} on ${target(over.data.current)}.`
+              : `Dropped ${picked(active)}. Nothing changed.`,
+          onDragCancel: ({ active }) => `Cancelled ${picked(active)}.`,
+        },
+      }}
+    >
+      <ol className="table-seats" aria-label="Seats">
+        {seats.map((seat, i) => (
+          <SeatDrop
+            key={seat.seat}
+            data={{ seat: seat.seat, eliminated: seat.elimination_reason !== null }}
+            style={{
+              gridColumn: `${slots[i]?.column} / span ${SEAT_SPAN}`,
+              gridRow: `${slots[i]?.row} / span ${SEAT_SPAN}`,
+            }}
+          >
+            <SeatPanel
+              state={state}
+              seat={seat}
+              isMine={mySeat === seat.seat}
+              canChange={canChangeLife(state, role, mySeat, seat.seat)}
+              onLifeChange={onLifeChange}
+              onConcede={canConcede(state, role, mySeat, seat.seat) ? onConcede : undefined}
+              onDeal={canDealFrom(state, role, mySeat, seat.seat) ? onDeal : undefined}
+            />
+          </SeatDrop>
+        ))}
+      </ol>
+      {/* The dragged item follows the pointer here, outside the panels that clip it. */}
+      <DragOverlay dropAnimation={null}>
+        {dragged && <span className="drag-preview">{what(dragged)}</span>}
+      </DragOverlay>
+    </DndContext>
   );
 }

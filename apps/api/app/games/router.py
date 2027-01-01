@@ -1,15 +1,22 @@
-"""HTTP layer of the ``games`` domain. Thin: parse, call a service, respond."""
+"""HTTP layer of the ``games`` domain. Thin: parse, call a service, respond.
+
+``router`` is the REST API under ``/api/v1``. ``socket_router`` is the WebSocket game room
+(S-6.3.2), mounted at ``/ws/games/{game_id}`` outside ``/api/v1`` (architecture section 1); its
+messages are described in ``app.games.socket_schemas``.
+"""
 
 from typing import Annotated
 
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, WebSocket
 
 from app.core.db import SessionDep
+from app.core.websocket import SocketSessionsDep, SocketTimingDep
 from app.games import services
 from app.games.schemas import GameCreate, GameOut, GameSeatOut
 from app.playgroups import services as playgroup_services
 
 router = APIRouter(prefix="/playgroups", tags=["games"])
+socket_router = APIRouter()
 
 
 @router.post("/{playgroup_id}/games", summary="Create a game", status_code=201)
@@ -50,3 +57,11 @@ async def create_game(
         last_seq=game.last_seq,
         created_at=game.created_at,
     )
+
+
+@socket_router.websocket("/ws/games/{game_id}")
+async def game_room(
+    websocket: WebSocket, game_id: str, sessions: SocketSessionsDep, timing: SocketTimingDep
+) -> None:
+    """Join a game's live room; the first message must be ``auth``."""
+    await services.serve_game_room(websocket, game_id, sessions=sessions, timing=timing)

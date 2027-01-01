@@ -63,7 +63,7 @@ Added here as they happen.
 
 ## Progress
 
-Merged in this run: #561 to #565, #567 to #572 and #574 to #592, including the history page and the win rates API. In review: the web stats page (#593). On the web a playgroup can now play a whole game and save its result; the API keeps per-seat stats facts and lists past games. The web history page (#591) is merged and was checked in the browser: the saved game is listed, and the typed date filter and Clear filters work. Still to build: decks and cards, the mobile app screens, and the rest of the table (drag, counters, turns).
+Merged in this run: #561 to #565, #567 to #572 and #574 to #593, including the history page and the stats page (win rates). In review: turn controls (#594) and reconnect (S-6.3.6). On the web a playgroup can now play a whole game and save its result; the API keeps per-seat stats facts and lists past games. The web history page (#591) is merged and was checked in the browser: the saved game is listed, and the typed date filter and Clear filters work. Still to build: decks and cards, the mobile app screens, and the rest of the table (drag, counters, turns).
 
 **Browser run (2027-01-01):** on a local server with a scratch database, sign in, create a playgroup, create a game, join as a guest (through the API), start and change life all worked, and the change survived a reload. Found: quick taps on the life buttons were lost (fix in #585). On Windows the API needs `uvicorn --reload` (as `pnpm dev:api` passes); without it the database driver cannot run. The Games page has no "New game" action; it lives on the playgroup home.
 

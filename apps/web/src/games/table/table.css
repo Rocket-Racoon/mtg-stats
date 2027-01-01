@@ -104,12 +104,17 @@
   -webkit-touch-callout: none;
 }
 
-/* Out of the flow: a badge that widens the row would move the buttons between two taps. */
+/*
+ * Out of the flow and above the row: a badge that widens the row would move the buttons between
+ * two taps, and one beside them covers them on a narrow panel.
+ */
 .life-pending {
   position: absolute;
-  top: 50%;
-  right: 0.25rem;
-  transform: translateY(-50%);
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg);
+  white-space: nowrap;
 }
 
 .life-badge {

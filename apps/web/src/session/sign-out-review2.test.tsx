@@ -306,6 +306,7 @@ describe('Sign-in clears the pending-logout flag', () => {
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'));
     expect(flag()).not.toBeNull();
+    await screen.findByLabelText(/username/i);
     await signInViaForm(user, 'ada');
     await waitFor(() => expect(useSessionStore.getState().status).toBe('signed_in'));
     await waitFor(() => expect(router.state.location.pathname).not.toBe('/sign-in'));

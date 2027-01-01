@@ -139,6 +139,23 @@ async def test_limit_is_at_most_100_and_there_is_no_offset(
         assert response.status_code == 422, params
 
 
+@pytest.mark.parametrize("commander", ["\x00", "a\x00b", "a\nb", "\x7f"])
+async def test_a_commander_with_control_characters_is_a_422(
+    client: httpx.AsyncClient, db_session: AppSession, commander: str
+) -> None:
+    group = await make_group(db_session)
+    await finished(db_session, group)
+
+    response = await client.get(
+        URL,
+        params={"playgroup_id": str(group.playgroup_id), "commander": commander},
+        headers=group.headers,
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "validation_error"
+
+
 # --- item fields ---------------------------------------------------------------------------------
 
 

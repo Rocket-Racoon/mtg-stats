@@ -43,6 +43,7 @@ Added here as they happen.
 | R20 | 2027-01-01 | The socket messages `submit` and `event` nest the game event under an `event` key. | The flat shape in architecture §6 cannot work: the event and the message both have a `type` field. |
 | R21 | 2027-01-01 | The `api` CI job may run for 40 minutes (was 20). | The suite takes about 20 minutes and was being cancelled. S-1.8.2 asks for 5 minutes, which is not met; making the suite faster is open. |
 | R22 | 2027-01-01 | The game socket refuses event types the reducer does not handle yet. | Their payloads are unchecked; a later handler could reject stored events and stop a game from rebuilding. |
+| R23 | 2027-01-01 | A `group_drain` with no opponent left is valid and changes only the sequence number; `gain` is required. | Matches the contract written with the story (§4.8). |
 
 ## Mistakes
 

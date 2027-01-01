@@ -1,7 +1,14 @@
-import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 import { useApiClient } from '../client-context';
 import type { components } from '../generated/schema';
-import { playgroupScopedKey } from '../query-keys';
+import { playgroupScopedKey, queryKey } from '../query-keys';
 
 export type Game = components['schemas']['GameOut'];
 export type GameSeat = components['schemas']['GameSeatOut'];
@@ -9,6 +16,8 @@ export type TrustMode = Game['trust_mode'];
 type GameCreate = components['schemas']['GameCreate'];
 type GameJoin = components['schemas']['GameJoin'];
 export type JoinedGame = components['schemas']['GameJoinOut'];
+export type GameSummary = components['schemas']['GameSummaryOut'];
+export type GameResult = components['schemas']['GameResultOut'];
 
 export const gameKeys = {
   /** `['games', 'detail', {gameId, playgroupId}]`: one game. */
@@ -60,5 +69,53 @@ export function useJoinGame() {
     meta: { errorToast: false },
     mutationFn: (body: GameJoin): Promise<JoinedGame> =>
       client.POST('/api/v1/games/join', { body }),
+  });
+}
+
+/** Who reads a game: a guest sends their game-scoped token instead of the session's. */
+export interface GameReader {
+  gameId: string;
+  guestToken?: string | undefined;
+}
+
+const readerInit = ({ gameId, guestToken }: GameReader) => ({
+  params: { path: { game_id: gameId } },
+  ...(guestToken ? { headers: { Authorization: `Bearer ${guestToken}` } } : {}),
+});
+
+/**
+ * `GET /api/v1/games/{id}/summary` (S-6.7.2): the proposed results of a game in `ending`, for the
+ * host and seated players. `lastSeq` is the confirmed seq of the live game, so every stored event
+ * asks for the summary again; the previous one stays on screen meanwhile.
+ */
+export function useGameSummary(
+  reader: GameReader & { lastSeq: number; enabled: boolean },
+): UseQueryResult<GameSummary> {
+  const client = useApiClient();
+  const { gameId, guestToken, lastSeq, enabled } = reader;
+  return useQuery({
+    meta: { errorToast: false },
+    // The token itself never goes into a key; only which of the two identities reads.
+    queryKey: queryKey('games', 'summary', { gameId, lastSeq, guest: guestToken !== undefined }),
+    queryFn: enabled
+      ? (): Promise<GameSummary> =>
+          client.GET('/api/v1/games/{game_id}/summary', readerInit(reader))
+      : skipToken,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** `GET /api/v1/games/{id}/result` (S-6.7.4): the saved results of a finished game. */
+export function useGameResult(
+  reader: GameReader & { enabled: boolean },
+): UseQueryResult<GameResult> {
+  const client = useApiClient();
+  const { gameId, guestToken, enabled } = reader;
+  return useQuery({
+    meta: { errorToast: false },
+    queryKey: queryKey('games', 'result', { gameId, guest: guestToken !== undefined }),
+    queryFn: enabled
+      ? (): Promise<GameResult> => client.GET('/api/v1/games/{game_id}/result', readerInit(reader))
+      : skipToken,
   });
 }

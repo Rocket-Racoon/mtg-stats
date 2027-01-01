@@ -55,6 +55,7 @@ Added here as they happen.
 | R32 | 2027-01-01 | Merge the stats facts without the amendment refresh (S-7.1.1); S-6.7.6 must enqueue it and test it. | There is no amendment service yet. #272 stays open. |
 | R33 | 2027-01-01 | The history endpoint takes an optional `tz` parameter (default UTC) for dates and date filters (S-7.3.1). | No time zone is stored until S-2.4.7, which should then become the default. |
 | R34 | 2027-01-01 | Win rates count seats: a commander in two seats of one game counts as two games, and seats without the grouped value (name-only, no deck, unknown commander) are left out (S-7.1.2). | Wins can then never exceed games. |
+| R35 | 2027-01-01 | Merge win rates without the stored time zone (R33 applies here too) and without one merged "Deleted player" row (needs S-2.6.2) (S-7.1.2). | Neither dependency exists. #273 stays open. |
 
 ## Mistakes
 

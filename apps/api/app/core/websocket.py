@@ -21,7 +21,15 @@ import asyncio
 import contextlib
 import json
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Hashable, Mapping, Sequence
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Coroutine,
+    Hashable,
+    Mapping,
+    Sequence,
+)
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -114,28 +122,60 @@ class Authenticated:
 Authenticator = Callable[[str], Awaitable[Authenticated]]
 """Checks a token for one room; raises :class:`SocketRejectedError`."""
 
-MessageHandler = Callable[[Authenticated, dict[str, Any]], Awaitable[Mapping[str, Any] | None]]
-"""Handles one message of an authenticated, unexpired client; the return value is sent back."""
+
+@dataclass(frozen=True)
+class Stream:
+    """A reply of several messages.
+
+    ``read`` runs once broadcasts to the connection are held back, and they stay held until the
+    messages are sent: whatever is published meanwhile arrives after them.
+    """
+
+    read: Callable[[], Awaitable[Sequence[Mapping[str, Any]]]]
+
+
+MessageHandler = Callable[
+    [Authenticated, dict[str, Any]], Awaitable[Mapping[str, Any] | Stream | None]
+]
+"""Handles one message of an authenticated, unexpired client; the return value is sent back.
+
+The handler, or its :class:`Stream`, may raise :class:`SocketRejectedError` to close the socket.
+"""
 
 
 class Connection:
-    """One socket. Sends are serialised, because other connections' tasks broadcast to it."""
+    """One socket. Sends are serialised, because other connections' tasks broadcast to it.
+
+    Delivery has no holes: a message waits its turn however long that takes, and once one write
+    fails or times out nothing more is sent. The client then reconnects and catches up.
+    """
 
     def __init__(self, websocket: WebSocket) -> None:
         self.websocket = websocket
         self.presence: Mapping[str, Any] = {}
         self._lock = asyncio.Lock()
+        self._broken = False
 
     async def send(self, message: Mapping[str, Any]) -> None:
-        """Send one message; a dead or stalled client is logged and ignored.
+        """Send one message; a dead or stalled client is logged and its socket closed."""
+        async with self._lock:
+            if self._broken:
+                return
+            try:
+                await self._deliver(message)
+                return
+            except (TimeoutError, WebSocketDisconnect, RuntimeError, OSError):
+                logger.info("websocket send failed")
+        await self.close(CLOSE_GOING_AWAY)
 
-        The connection's own read loop notices the failure (disconnect or heartbeat).
-        """
+    async def _deliver(self, message: Mapping[str, Any]) -> None:
+        """Write with the lock held. The timeout covers the write, not the wait for the lock."""
         try:
-            async with asyncio.timeout(SEND_TIMEOUT_SECONDS), self._lock:
+            async with asyncio.timeout(SEND_TIMEOUT_SECONDS):
                 await self._write(message)
-        except (TimeoutError, WebSocketDisconnect, RuntimeError, OSError):
-            logger.info("websocket send failed")
+        except BaseException:
+            self._broken = True  # set before the lock is released to the next sender
+            raise
 
     async def _write(self, message: Mapping[str, Any]) -> None:
         await self.websocket.send_text(json.dumps(message, ensure_ascii=False))
@@ -148,16 +188,22 @@ class Connection:
         async with self._lock:
 
             async def send(message: Mapping[str, Any]) -> None:
-                async with asyncio.timeout(SEND_TIMEOUT_SECONDS):
-                    await self._write(message)
+                if not self._broken:
+                    await self._deliver(message)
 
-            yield send
+            try:
+                yield send
+            except BaseException:
+                self._broken = True  # the held-back messages would follow a hole
+                raise
 
     async def close(self, code: int) -> None:
         """Close the socket; a client that is already gone is fine."""
         with contextlib.suppress(TimeoutError, WebSocketDisconnect, RuntimeError, OSError):
-            async with asyncio.timeout(SEND_TIMEOUT_SECONDS), self._lock:
-                await self.websocket.close(code)
+            async with self._lock:
+                self._broken = True
+                async with asyncio.timeout(SEND_TIMEOUT_SECONDS):
+                    await self.websocket.close(code)
 
 
 class Hub:
@@ -175,14 +221,24 @@ class Hub:
         return [entries[key] for key in sorted(entries)]
 
     async def broadcast(self, room: str, message: Mapping[str, Any]) -> None:
-        """Send a message to every connection of the room."""
-        await asyncio.gather(*(c.send(message) for c in list(self._rooms.get(room, ()))))
+        """Send a message to every connection of the room.
+
+        Returns after ``SEND_TIMEOUT_SECONDS`` at the latest, so a connection that is held back
+        (see :meth:`Connection.exclusive`) does not stall the caller; its send stays queued.
+        """
+        sends = [self._spawn(connection.send(message)) for connection in self._rooms.get(room, ())]
+        if sends:
+            await asyncio.wait(sends, timeout=SEND_TIMEOUT_SECONDS)
 
     def publish(self, room: str, message: Mapping[str, Any]) -> None:
         """Broadcast without waiting for any client; each receives messages in publish order."""
-        task = asyncio.create_task(self.broadcast(room, message))
+        self._spawn(self.broadcast(room, message))
+
+    def _spawn(self, work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
+        task = asyncio.create_task(work)
         self._publishing.add(task)  # strong reference, as the asyncio docs require
         task.add_done_callback(self._publishing.discard)
+        return task
 
     def add(self, room: str, connection: Connection) -> None:
         """Add a connection without announcing it (see :meth:`announce`)."""
@@ -305,6 +361,8 @@ class _Session:
                         expires_at, reauth_by = identity.expires_at, None
                     elif message["type"] != "pong":
                         await self._dispatch(identity, message, expired=reauth_by is not None)
+                        # Pongs are not read while a long reply is sent.
+                        last_seen = loop.time()
 
                 now = loop.time()
                 if reauth_by is not None and now >= reauth_by:
@@ -373,9 +431,16 @@ class _Session:
         if handler is None:
             await self.connection.send({"type": "error", "code": "unknown_message_type"})
             return
-        reply = await handler(identity, message)
-        if reply is not None:
-            await self.connection.send(reply)
+        try:
+            reply = await handler(identity, message)
+            if isinstance(reply, Stream):
+                async with self.connection.exclusive() as send:
+                    for item in await reply.read():
+                        await send(item)
+            elif reply is not None:
+                await self.connection.send(reply)
+        except SocketRejectedError as exc:
+            raise _Closed(exc.close_code) from None
 
 
 async def serve(

@@ -14,11 +14,20 @@ Playgroup membership alone does not admit anyone. The ``spectator`` role of the 
 granted by the watch flow of S-6.8.1, which does not exist yet.
 
 The role and seat are checked again on every heartbeat (4403 once the caller is neither host nor
-seated) and, under the game lock, for every submitted event (S-6.3.3, ``submit``).
+seated), under the game lock for every submitted event (S-6.3.3, ``submit``), and for every
+``sync``.
+
+``sync {since}`` (S-6.3.6), ``since`` being the last ``seq`` the client holds, is answered with:
+
+- the ``event`` messages after ``since``, in ``seq`` order (none when the client is up to date);
+- a ``welcome`` (the snapshot) when the client is more than ``CATCH_UP_LIMIT`` events behind, or
+  claims a ``seq`` the game has not reached;
+- ``error {code: "invalid_message"}`` when ``since`` is not a non-negative integer.
 """
 
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 from uuid import UUID
 
@@ -41,7 +50,7 @@ from app.games.services.submit import event_message, submit_handler
 from app.games.socket_schemas import PresenceEntry, Welcome
 
 CATCH_UP_LIMIT = 500
-"""Events replayed after a join; further behind than this, the client needs a new snapshot."""
+"""The most events replayed after a join or a ``sync``; ``sync`` sends a snapshot beyond it."""
 
 
 def _check_token_without_game(token: str) -> None:
@@ -112,6 +121,45 @@ def _catch_up(
     return missed
 
 
+def _sync_handler(sessions: rooms.SessionOpener, game_id: UUID) -> rooms.MessageHandler:
+    """The room's handler for ``sync`` messages of ``game_id``."""
+
+    async def handle(
+        identity: rooms.Authenticated, message: dict[str, Any]
+    ) -> dict[str, Any] | rooms.Stream:
+        since = message.get("since")
+        # ``type``, not ``isinstance``: ``true`` is not a sequence number.
+        if type(since) is not int or since < 0:
+            return {"type": "error", "code": "invalid_message"}
+        return rooms.Stream(partial(_missed_since, sessions, game_id, identity.context, since))
+
+    return handle
+
+
+async def _missed_since(
+    sessions: rooms.SessionOpener, game_id: UUID, actor: GameActor, since: int
+) -> list[dict[str, Any]]:
+    try:
+        async with sessions() as session:
+            state, last_seq = await get_snapshot(session, game_id)
+            game = await repository.get_game(session, game_id)
+            # The heartbeat's check may be an interval old, and this reads the game's history.
+            entry = _presence(actor, state, None if game is None else game.host_player_id)
+            # Decided before the query, so a huge ``since`` never reaches the database.
+            if since > last_seq or last_seq - since > CATCH_UP_LIMIT:
+                snapshot = Welcome(
+                    role=entry.role,
+                    seat=entry.seat,
+                    state=state.to_json_value(),
+                    last_seq=last_seq,
+                )
+                return [{"type": "welcome", **snapshot.model_dump()}]
+            events = await read_events_since(session, game_id, since, CATCH_UP_LIMIT)
+    except NotFoundError:
+        raise rooms.SocketRejectedError(rooms.CLOSE_NOT_FOUND) from None
+    return [event_message(event) for event in events]
+
+
 def _guest_expiry(
     sessions: rooms.SessionOpener, actor: GameActor
 ) -> Callable[[], Awaitable[datetime]]:
@@ -176,6 +224,7 @@ async def serve_game_room(
     else:
         room = f"game:{parsed}"
         handlers["submit"] = submit_handler(sessions, parsed, room=room, hub=rooms.hub)
+        handlers["sync"] = _sync_handler(sessions, parsed)
     with log_context(game_id=game_id[:64]):
         await rooms.serve(
             websocket,

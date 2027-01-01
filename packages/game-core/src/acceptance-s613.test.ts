@@ -515,7 +515,8 @@ describe('criterion 4: an eliminated seat takes no event, except a revert or a h
     game_ended: { kind: 'pending', payloads: [{ summary: {} }], code: 'ok' },
     game_abandoned: { kind: 'pending', payloads: [{ reason: 'host' }], code: 'ok' },
     game_resumed: { kind: 'pending', payloads: [{}], code: 'ok' },
-    event_reverted: { kind: 'exception', payloads: [{ target_seq: 6 }], code: 'ok' },
+    // Not blocked by the eliminated seat: without the log nothing is revertible (6.5).
+    event_reverted: { kind: 'exception', payloads: [{ target_seq: 1 }], code: 'not_revertible' },
   };
 
   it('the table covers every registered type, once', () => {
@@ -530,7 +531,7 @@ describe('criterion 4: an eliminated seat takes no event, except a revert or a h
   });
 
   it('the types whose handlers are still no-ops are exactly the rows marked pending, or an exception that is not specified yet', () => {
-    const unspecifiedExceptions: string[] = ['player_revived', 'value_set', 'event_reverted'];
+    const unspecifiedExceptions: string[] = ['player_revived', 'value_set'];
     const noOps = Object.entries(ROWS)
       .filter(([type, row]) => row.kind === 'pending' || unspecifiedExceptions.includes(type))
       .map(([type]) => type)

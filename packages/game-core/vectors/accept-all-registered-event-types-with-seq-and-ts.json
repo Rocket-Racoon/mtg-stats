@@ -518,7 +518,9 @@
     {
       "event_id": "00000000-0000-4000-8000-000000000033",
       "type": "event_reverted",
-      "payload": {},
+      "payload": {
+        "target_seq": 32
+      },
       "actor": {
         "kind": "player",
         "player_id": "018f0000-0000-7000-8000-0000000000a1"
@@ -654,7 +656,7 @@
       "win_condition_note": "",
       "started_at": "2026-11-21T12:00:00.000Z",
       "voided": [],
-      "reverted": [],
+      "reverted": [32],
       "last_seq": 33
     }
   }

@@ -231,16 +231,17 @@ async def test_the_replayed_games_went_through_every_handler_the_reducer_impleme
     eliminated = await real_game(app_schema, elimination_steps())
     types = {e["type"] for e in [*played.wire, *eliminated.wire]}
     assert types >= IMPLEMENTED_TYPES
-    # Nine of S-6.1.6, three of S-6.1.3, one of S-6.1.4 and five of
-    # S-6.1.5. A story that adds a handler adds a
+    # Nine of S-6.1.6, three of S-6.1.3, one of S-6.1.4, five of
+    # S-6.1.5 and one of S-6.6.1. A story that adds a handler adds a
     # step that uses it to ``play_steps`` or ``elimination_steps`` and raises this count.
-    assert len(IMPLEMENTED_TYPES) == 18
+    assert len(IMPLEMENTED_TYPES) == 19
     state = played.state
     assert state["phase"] == "active"
     assert state["settings"]["starting_life"] == 30
     assert state["first_seat"] == 3
     assert [s["seat"] for s in state["seats"]] == [1, 2, 3, 4]  # seat 5 joined and left
     assert state["last_seq"] == played.count
+    assert state["reverted"] == [25]  # the revert of the life change was itself reverted
     by_seat = {s["seat"]: s for s in state["seats"]}
     assert by_seat[3]["elimination_reason"] == "life"  # life_changed took seat 3 to 0
     assert by_seat[2]["elimination_reason"] == "concession"

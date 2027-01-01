@@ -1203,6 +1203,8 @@ The event of `submit` is nested because its `type` (section 4) would otherwise c
 
 The `spectator` role is not granted until S-6.8.1. Clients apply events in strictly increasing `seq` and send `sync {since}` on a gap; the answer to a client more than 500 events behind is a snapshot, whose message shape S-6.3.3 or a later story defines.
 
+A client that reconnects behind keeps its state and sends `sync {since}` after the new `welcome`; the answer is the missed `event` messages in `seq` order, and it resends its queued events once it holds `welcome.last_seq`. A `welcome` in reply to `sync` is taken as the snapshot (the proposed shape for the fallback). A client more than 500 events behind, or answered with `unknown_message_type` or not at all, takes the `welcome` it already has.
+
 ### 9.4 Error codes
 
 | code                   | Meaning                                                |

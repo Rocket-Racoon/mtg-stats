@@ -75,7 +75,14 @@ export function useLiveGame(gameId: string, guestToken?: string): LiveGame {
     const unsubscribeReject = engine.onReject((rejection) => store.setState({ rejection }));
     engineRef.current = engine;
     engine.start();
+    // Don't sit out the backoff once the network is back (S-6.3.6).
+    const online = () => engine.reconnect();
+    const offline = () => engine.connectionLost();
+    window.addEventListener('online', online);
+    window.addEventListener('offline', offline);
     return () => {
+      window.removeEventListener('online', online);
+      window.removeEventListener('offline', offline);
       unsubscribe();
       unsubscribeReject();
       engine.stop();

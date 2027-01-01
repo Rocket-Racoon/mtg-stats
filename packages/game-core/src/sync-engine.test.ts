@@ -32,6 +32,8 @@ class FakeServer {
   log: EventEnvelope[];
   clients: FakeSocket[] = [];
   forceReject: string | null = null;
+  /** What `sync` does: the contract, a server without it (today's), silence, or a snapshot. */
+  sync: 'replay' | 'unsupported' | 'silent' | 'snapshot' = 'replay';
 
   constructor(log: readonly EventEnvelope[] = SETUP) {
     this.log = [...log];
@@ -53,6 +55,20 @@ class FakeServer {
         state,
         last_seq: state.last_seq,
       });
+    }
+    if (message.type === 'sync') {
+      if (this.sync === 'replay') {
+        for (const event of this.log.slice(message.since)) {
+          socket.push({ type: 'event', event: event as never });
+        }
+      }
+      if (this.sync === 'unsupported') {
+        socket.push({ type: 'error', code: 'unknown_message_type' });
+      }
+      if (this.sync === 'snapshot') {
+        const state = this.state;
+        socket.push({ type: 'welcome', role: 'player', seat: 1, state, last_seq: state.last_seq });
+      }
     }
     if (message.type !== 'submit') return;
     const { event_id, type, payload } = message.event;
@@ -367,6 +383,7 @@ describe('sync engine', () => {
 
   it('reconnects for a new snapshot when a gap is not filled', async () => {
     const server = new FakeServer();
+    server.sync = 'unsupported';
     const a = client(server);
     await a.join();
     remote(server, -1);
@@ -570,5 +587,141 @@ describe('sync engine', () => {
     await a.join();
     expect(a.snapshot.state!.seats).toHaveLength(seated(2).seats.length);
     expect(a.snapshot).toMatchObject({ status: 'online', role: 'player', seat: 1 });
+  });
+});
+
+describe('reconnect and replay (S-6.3.6)', () => {
+  /** A client that drops, misses `count` events and is about to reconnect. */
+  async function dropped(count: number, sync: FakeServer['sync'] = 'replay') {
+    const server = new FakeServer();
+    server.sync = sync;
+    const a = client(server);
+    await a.join();
+    a.socket.drop();
+    for (let i = 0; i < count; i += 1) remote(server, i % 2 ? 1 : -1);
+    return { server, a };
+  }
+
+  const back = async (a: ReturnType<typeof client>) => {
+    a.advance(500);
+    await a.open();
+  };
+
+  it('asks for the events after the last one held and applies them in order', async () => {
+    const { server, a } = await dropped(15);
+    const held = a.snapshot.confirmed!.last_seq;
+    const seen: number[] = [];
+    a.engine.subscribe(() => seen.push(a.snapshot.confirmed!.last_seq));
+
+    await back(a);
+
+    expect(a.socket.sent).toContainEqual({ type: 'sync', since: held });
+    expect([...new Set(seen)]).toEqual(Array.from({ length: 16 }, (_, i) => held + i));
+    expect(canon(a.snapshot.state)).toBe(canon(server.state));
+    expect(a.snapshot.status).toBe('online');
+  });
+
+  it('sends 50 offline actions after the replay, with their ids, applying none twice', async () => {
+    const server = new FakeServer();
+    const a = client(server);
+    await a.join();
+    const stored = a.life(-1); // stored by the server, but the reply is lost
+    a.socket.toServer();
+    a.socket.drop();
+    const ids = [stored.ok && stored.eventId];
+    for (let i = 1; i < 50; i += 1) {
+      const result = a.life(i % 2 ? 1 : -1);
+      ids.push(result.ok && result.eventId);
+    }
+    for (let i = 0; i < 3; i += 1) remote(server, -1);
+    a.advance(500);
+    a.socket.handlers.onOpen();
+    await tick();
+    a.socket.toServer(); // auth
+    a.socket.toClient(); // welcome
+    expect(submits(a.socket)).toHaveLength(0); // not before the replay
+
+    a.socket.deliver();
+
+    const sent = submits(a.socket).map((m) => (m.type === 'submit' ? m.event.event_id : ''));
+    expect(sent).toEqual(ids.slice(1));
+    expect(server.log).toHaveLength(SETUP.length + 3 + 50);
+    expect(a.snapshot.pendingCount).toBe(0);
+    expect(canon(a.snapshot.state)).toBe(canon(server.state));
+  });
+
+  it.each(['unsupported', 'snapshot'] as const)(
+    'takes the snapshot at once when sync is answered with it (%s)',
+    async (sync) => {
+      const { server, a } = await dropped(3, sync);
+      await back(a);
+
+      expect(a.snapshot.status).toBe('online');
+      expect(canon(a.snapshot.confirmed)).toBe(canon(server.state));
+    },
+  );
+
+  it('takes the snapshot when sync is never answered', async () => {
+    const { server, a } = await dropped(3, 'silent');
+    a.life(-2);
+    await back(a);
+    expect(a.snapshot.status).toBe('connecting');
+
+    a.advance(5000);
+    a.socket.deliver();
+
+    expect(a.snapshot.status).toBe('online');
+    expect(canon(a.snapshot.state)).toBe(canon(server.state));
+  });
+
+  it('takes the snapshot without a sync when more than 500 events behind', async () => {
+    const { server, a } = await dropped(501);
+    await back(a);
+
+    expect(a.socket.sent.filter((m) => m.type === 'sync')).toHaveLength(0);
+    expect(canon(a.snapshot.confirmed)).toBe(canon(server.state));
+  });
+
+  it('asks for a gap on the open connection', async () => {
+    const server = new FakeServer();
+    server.sync = 'replay';
+    const a = client(server);
+    await a.join();
+    remote(server, -1);
+    a.socket.down.shift(); // lost
+    remote(server, -2);
+
+    a.socket.deliver();
+
+    expect(a.sockets).toHaveLength(1);
+    expect(canon(a.snapshot.state)).toBe(canon(server.state));
+  });
+
+  it('reconnects at once when the network is back, without waiting for the backoff', async () => {
+    const a = client(new FakeServer());
+    await a.join();
+    a.engine.connectionLost();
+    expect(a.snapshot.status).toBe('offline');
+
+    a.engine.reconnect();
+    await a.open();
+
+    expect(a.sockets).toHaveLength(2);
+    expect(a.snapshot.status).toBe('online');
+    a.advance(20_000); // the cancelled retry opens nothing
+    expect(a.sockets).toHaveLength(2);
+  });
+
+  it('drops a connection the server has stopped pinging', async () => {
+    const a = client(new FakeServer());
+    await a.join();
+    a.advance(30_000);
+    a.socket.handlers.onMessage({ type: 'ping' });
+    a.advance(34_999);
+    expect(a.snapshot.status).toBe('online');
+
+    a.advance(1);
+
+    expect(a.snapshot.status).toBe('offline');
   });
 });

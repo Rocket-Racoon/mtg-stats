@@ -1,4 +1,4 @@
-import type { GameState } from '@mtg-stats/game-core';
+import { canChangeLife, type GameState, type RoomRole } from '@mtg-stats/game-core';
 import { useState } from 'react';
 import { describeChanges } from './announce';
 import { SeatPanel } from './SeatPanel';
@@ -25,7 +25,18 @@ export function TableAnnouncer({ confirmed }: { confirmed: GameState | null }) {
 }
 
 /** The seats around the table; a vertical list in seat order below 768px (table.css). */
-export function TableView({ state, mySeat }: { state: GameState; mySeat: number | null }) {
+export function TableView({
+  state,
+  mySeat,
+  role,
+  onLifeChange,
+}: {
+  state: GameState;
+  mySeat: number | null;
+  /** Null once no change can be sent any more. */
+  role: RoomRole | null;
+  onLifeChange: (seat: number, delta: number) => void;
+}) {
   const seats = seatsInOrder(state);
   const slots = seatSlots(seats.length);
   if (seats.length === 0) return <p>No one is seated yet.</p>;
@@ -39,7 +50,13 @@ export function TableView({ state, mySeat }: { state: GameState; mySeat: number 
             gridRow: `${slots[i]?.row} / span ${SEAT_SPAN}`,
           }}
         >
-          <SeatPanel state={state} seat={seat} isMine={mySeat === seat.seat} />
+          <SeatPanel
+            state={state}
+            seat={seat}
+            isMine={mySeat === seat.seat}
+            canChange={canChangeLife(state, role, mySeat, seat.seat)}
+            onLifeChange={onLifeChange}
+          />
         </li>
       ))}
     </ol>

@@ -1,5 +1,5 @@
 import type { GameState } from '@mtg-stats/game-core';
-import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import {
   DRAIN_AVAILABLE,
@@ -47,8 +47,9 @@ export function DamageDialog({
   const [kind, setKind] = useState<DamageKind>(request.kinds[0]!);
   const [commander, setCommander] = useState(request.commander);
   const [picked, setTarget] = useState(request.target);
-  // The picked seat may have been eliminated since: then the first one left is the target.
-  const target = targets.some((s) => s.seat === picked) ? picked! : (targets[0]?.seat ?? 0);
+  // Only an untouched choice follows the seats left: a picked target never changes by itself.
+  const target = picked ?? targets[0]?.seat ?? 0;
+  const gone = picked !== null && !targets.some((s) => s.seat === picked);
   /** Null until the player changes it: then it follows the source's last amount. */
   const [typed, setTyped] = useState<string | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -57,8 +58,12 @@ export function DamageDialog({
   const text = typed ?? String(last ?? 1);
   const amount = Number(text);
   const valid = Number.isInteger(amount) && amount >= 1 && amount <= MAX_AMOUNT;
-  const ready = valid && targets.length > 0;
-  if (!source) return null;
+  const ready = valid && targets.some((s) => s.seat === target);
+  // The picked seat was eliminated: close, as the page does for a dragged one.
+  useEffect(() => {
+    if (gone) onCancel();
+  }, [gone, onCancel]);
+  if (!source || gone) return null;
 
   const confirm = () => {
     if (ready) onConfirm({ kind, source: request.source, commander, target, amount });

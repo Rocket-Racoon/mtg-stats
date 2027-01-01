@@ -145,7 +145,7 @@ Before any event the state is an empty lobby built by `initialState(game_id, set
 
 ## 4. Event registry
 
-The registry is closed: a type that is not in this table is rejected with `unknown_event_type`. "Introduced by" names the story that defines the handler's behaviour; until then the handler is a no-op that only advances `last_seq`. The nine S-6.1.6 handlers are specified in 4.4, the three S-6.1.3 handlers in 4.5, the S-6.1.4 handler (`commander_damage`) in 4.6, the five S-6.1.5 handlers (`poison_changed`, `counter_changed`, `commander_cast`, `monarch_set`, `initiative_set`) in 4.7 and the S-6.1.7 handler (`group_drain`) in 4.8. Payload keys marked `?` are optional (absent or `null`). Unknown payload keys MUST be ignored by reducers, and they stay in the log as sent. In the payloads below, "commanders" means an array of 1 or 2 `{"card_id": string or null, "name": string}` objects.
+The registry is closed: a type that is not in this table is rejected with `unknown_event_type`. "Introduced by" names the story that defines the handler's behaviour; until then the handler is a no-op that only advances `last_seq`. The nine S-6.1.6 handlers are specified in 4.4, the three S-6.1.3 handlers in 4.5, the S-6.1.4 handler (`commander_damage`) in 4.6, the five S-6.1.5 handlers (`poison_changed`, `counter_changed`, `commander_cast`, `monarch_set`, `initiative_set`) in 4.7 the S-6.1.7 handler (`group_drain`) in 4.8 and the S-6.4.4 handler (`drain`) in 4.11. Payload keys marked `?` are optional (absent or `null`). Unknown payload keys MUST be ignored by reducers, and they stay in the log as sent. In the payloads below, "commanders" means an array of 1 or 2 `{"card_id": string or null, "name": string}` objects.
 
 | Type                   | Payload                                                                                | Introduced by |
 | ---------------------- | -------------------------------------------------------------------------------------- | ------------- |
@@ -182,7 +182,7 @@ The registry is closed: a type that is not in this table is rejected with `unkno
 ### 4.1 Payload value rules
 
 - `seat`, `from`, `to`, `source_seat`, `target_seat`, `first_seat`, `winner_seat`: seat ids, 1 to 8. A seat id that is an integer from 1 to 8 but is not at the table is `unknown_seat`. A seat id that is not an integer, or is outside 1 to 8, is `invalid_payload` (it can never be a seat; compare `on_behalf_of_seat` in section 2, which is `invalid_event` for the same reason).
-- `delta` is a non-zero integer (positive or negative); `amount` is a positive integer. **Type versus value:** a `delta` or `amount` that is not an integer at all (a string, a boolean, `null`, an array, an object, or absent) is `invalid_payload`, and a fraction or an integer outside the safe range is `invalid_payload` too (6.2, step 5). An integer that breaks the rule of the handler (zero, a magnitude above the limit, for example 1 to 999 for life, or a sign a counter may not take) is `invalid_amount`. The permitted magnitudes are part of each handler's story. Those in force: `life_changed` (4.5.3), `poison_changed` (4.7.1) and `counter_changed` (4.7.2) take a `delta` of 1 to 999 in either sign; `commander_cast` takes exactly `1` or `-1` (4.7.3); `commander_damage` takes an `amount` of 1 to 999 (4.6), and so does `group_drain` (4.8).
+- `delta` is a non-zero integer (positive or negative); `amount` is a positive integer. **Type versus value:** a `delta` or `amount` that is not an integer at all (a string, a boolean, `null`, an array, an object, or absent) is `invalid_payload`, and a fraction or an integer outside the safe range is `invalid_payload` too (6.2, step 5). An integer that breaks the rule of the handler (zero, a magnitude above the limit, for example 1 to 999 for life, or a sign a counter may not take) is `invalid_amount`. The permitted magnitudes are part of each handler's story. Those in force: `life_changed` (4.5.3), `poison_changed` (4.7.1) and `counter_changed` (4.7.2) take a `delta` of 1 to 999 in either sign; `commander_cast` takes exactly `1` or `-1` (4.7.3); `commander_damage` takes an `amount` of 1 to 999 (4.6), and so do `group_drain` (4.8) and `drain` (4.11).
 - `value_set.field` is one of `life`, `poison`, `energy`, `experience`, `commander_damage`, `commander_cast`. `commander_damage` needs `source_seat` and `commander`; `commander_cast` needs `commander`; the other fields use neither.
 - `game_abandoned` records which phase it left, so `game_resumed` can restore it (`resume_phase`).
 - `event_reverted` and `value_set`/`player_revived` follow the revert and correction rules of S-6.6.1 and S-6.6.5.
@@ -856,6 +856,22 @@ State change: `phase` `finished`, `active_seat` `null`, `winner_seat` the `win` 
 
 **Vectors.** `accept-game-ended-*` and `reject-game-ended-*`.
 
+### 4.11 Drain handler (S-6.4.4)
+
+`drain` is one opponent losing life and the source gaining the same, as one event, so a revert restores both (6.5). It is pure (section 7) and does not bump `v` (1.1). Payload: `source_seat`, `target_seat`, `amount`, all required.
+
+The first failure wins:
+
+1. **Payload shape** (`invalid_payload`): both seats are seat ids, they **differ**, and `amount` is an integer.
+2. **Phase** (`invalid_phase`): `active` or `ending`.
+3. **Seats** (`unknown_seat`), then (`seat_eliminated`) for the source **or** the target.
+4. **Amount** (`invalid_amount`): 1 to 999.
+5. **Numbers in the state** (`invalid_amount`): both lives are integers, `target life - amount` is not below -(2^53 - 1) and `source life + amount` is not above 2^53 - 1.
+
+Then the target's `life` goes down by `amount` (not clamped) and the source's goes up by `amount`. A target at **0 or less** is eliminated through the routine of 4.5.2 with `(target, life, source_seat, null)`. The source is never eliminated.
+
+**Vectors.** `accept-drain-*` and `reject-drain-*`.
+
 ## 5. Canonical JSON
 
 Canonical JSON is the one byte-exact text form of a JSON value. It is used to compare states between the two reducers, in vectors, and for any hash or snapshot comparison. Both implementations MUST produce the same bytes for the same value.
@@ -940,7 +956,7 @@ The state before the first event comes from `initialState(game_id, settings?)` (
 7. `seq` (when present and valid) is not exactly `state.last_seq + 1`: `out_of_order`. With `seq` absent the event is applied as `last_seq + 1`.
 8. The type's handler runs, may return its own codes, and on success sets `last_seq` to the event's seq.
 
-The nine handlers of S-6.1.6 (`game_created`, `settings_changed`, `seat_joined`, `seat_left`, `seat_moved`, `deck_assigned`, `commanders_set`, `game_started`, `turn_passed`) follow section 4.4, the three of S-6.1.3 (`life_changed`, `player_conceded`, `player_eliminated`) follow section 4.5, the one of S-6.1.4 (`commander_damage`) follows section 4.6, the five of S-6.1.5 (`poison_changed`, `counter_changed`, `commander_cast`, `monarch_set`, `initiative_set`) follow section 4.7, the one of S-6.1.7 (`group_drain`) follows section 4.8, `game_end_requested` follows 4.9 and `game_ended` follows 4.10. `event_reverted` follows 6.5. Every other handler is still a no-op that only sets `last_seq`, whatever the phase. **`game_closed` is a handler-level code, not a generic check in `apply`**: later stories (S-6.2.8, S-6.2.9, S-6.7.3) introduce it in their handlers. Until then an event is accepted in a `finished` or `abandoned` game.
+The nine handlers of S-6.1.6 (`game_created`, `settings_changed`, `seat_joined`, `seat_left`, `seat_moved`, `deck_assigned`, `commanders_set`, `game_started`, `turn_passed`) follow section 4.4, the three of S-6.1.3 (`life_changed`, `player_conceded`, `player_eliminated`) follow section 4.5, the one of S-6.1.4 (`commander_damage`) follows section 4.6, the five of S-6.1.5 (`poison_changed`, `counter_changed`, `commander_cast`, `monarch_set`, `initiative_set`) follow section 4.7, the one of S-6.1.7 (`group_drain`) follows section 4.8, `drain` (S-6.4.4) follows 4.11, `game_end_requested` follows 4.9 and `game_ended` follows 4.10. `event_reverted` follows 6.5. Every other handler is still a no-op that only sets `last_seq`, whatever the phase. **`game_closed` is a handler-level code, not a generic check in `apply`**: later stories (S-6.2.8, S-6.2.9, S-6.7.3) introduce it in their handlers. Until then an event is accepted in a `finished` or `abandoned` game.
 
 A fractional number can never be in a vector's accept path, because the state and the payloads hold integers only. Python's wire reader (5.6) rejects float tokens as `invalid_event` before `apply` is called; an in-memory Python `float` given to `apply` is `invalid_payload`.
 

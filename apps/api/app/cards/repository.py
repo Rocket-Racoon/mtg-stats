@@ -85,3 +85,48 @@ def add_sync_run(session: AsyncSession, run: CardSyncRun) -> CardSyncRun:
 async def get_sync_run(session: AsyncSession, run_id: UUID) -> CardSyncRun | None:
     """Return the sync run with this id, or None."""
     return await session.get(CardSyncRun, run_id)
+
+
+async def set_run_changes(
+    session: AsyncSession,
+    run_id: UUID,
+    *,
+    commander_legality_changed: Collection[UUID],
+    game_changer_changed: Collection[UUID],
+) -> None:
+    """Store on the run which cards changed legality or Game Changer flag (never commits)."""
+    run = await session.get_one(CardSyncRun, run_id)
+    run.commander_legality_changed = list(commander_legality_changed)
+    run.game_changer_changed = list(game_changer_changed)
+
+
+async def legality_changes_from(session: AsyncSession, started_at: datetime) -> list[UUID]:
+    """Commander legality changes of the successful oracle runs started at or after a time."""
+    changed = func.unnest(CardSyncRun.commander_legality_changed).label("oracle_id")
+    rows = (
+        select(changed)
+        .where(
+            CardSyncRun.file_kind == "oracle_cards",
+            CardSyncRun.status == "success",
+            CardSyncRun.started_at >= started_at,
+        )
+        .subquery()
+    )
+    stmt = select(rows.c.oracle_id).distinct().order_by(rows.c.oracle_id)
+    return list((await session.execute(stmt)).scalars())
+
+
+async def game_changer_oracle_ids(session: AsyncSession) -> set[UUID]:
+    """Oracle ids of the cards flagged as Game Changers."""
+    stmt = select(Card.oracle_id).where(Card.game_changer)
+    return set((await session.execute(stmt)).scalars())
+
+
+async def runs_with_flag(session: AsyncSession, flag: str) -> list[CardSyncRun]:
+    """Successful runs whose ``counts`` has ``flag`` set to true, oldest first."""
+    stmt = (
+        select(CardSyncRun)
+        .where(CardSyncRun.status == "success", CardSyncRun.counts[flag].as_boolean())
+        .order_by(CardSyncRun.started_at, CardSyncRun.id)
+    )
+    return list((await session.execute(stmt)).scalars())

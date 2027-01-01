@@ -137,3 +137,20 @@ async def list_printings(session: AsyncSession, oracle_id: UUID) -> list[Printin
 async def find_cards_by_names(session: AsyncSession, names: Collection[str]) -> list[CardInfo]:
     """Return the cards matching any of ``names``, ignoring case, accents and punctuation."""
     return [_card_info(card) for card in await repository.cards_by_names(session, names)]
+
+
+async def legality_changes_since(session: AsyncSession, run_id: UUID) -> list[UUID]:
+    """Cards whose Commander legality changed in sync run ``run_id`` or any later one.
+
+    Raises:
+        LookupError: there is no sync run with this id.
+    """
+    run = await repository.get_sync_run(session, run_id)
+    if run is None:
+        raise LookupError(f"sync run {run_id} does not exist")
+    return await repository.legality_changes_from(session, run.started_at)
+
+
+async def game_changer_oracle_ids(session: AsyncSession) -> set[UUID]:
+    """The current set of cards Scryfall flags as Game Changers."""
+    return await repository.game_changer_oracle_ids(session)

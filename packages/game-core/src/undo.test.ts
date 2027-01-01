@@ -120,6 +120,16 @@ describe('describeEvent', () => {
     ['life_changed', { seat: 1, delta: 5 }, 'Alice: +5 life'],
     ['commander_cast', { seat: 2, commander: 0, delta: 1 }, 'Bob: cast Commander'],
     ['player_conceded', { seat: 2 }, 'Bob conceded'],
+    [
+      'group_drain',
+      { source_seat: 1, amount: 3, gain: false },
+      'Alice: drain 3 from each opponent',
+    ],
+    [
+      'group_drain',
+      { source_seat: 1, amount: 3, gain: true },
+      'Alice: drain 3 from each opponent and gain',
+    ],
   ])('puts %s in plain words', (type, payload, words) => {
     expect(describeEvent(event(1, type, payload), table)).toBe(words);
   });

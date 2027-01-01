@@ -9,8 +9,9 @@ import {
 } from '@mtg-stats/game-core';
 import { useState } from 'react';
 import { describeChanges } from './announce';
-import type { DamageRequest } from './DamageDialog';
-import { collisionDetection, useTableSensors, type DragData, type SeatDropData } from './drag';
+import { damageTargets, type DamageRequest } from './DamageDialog';
+import { collisionDetection, useTableSensors, type DragData, type DropData } from './drag';
+import { GroupDrop } from './GroupDrop';
 import { SeatDrop } from './SeatDrop';
 import { SeatPanel } from './SeatPanel';
 import { TOKENS, TokenView } from './TokenView';
@@ -44,6 +45,7 @@ export function TableView({
   onLifeChange,
   onConcede,
   onDeal,
+  onDrain,
   onSend,
 }: {
   state: GameState;
@@ -55,6 +57,8 @@ export function TableView({
   onConcede: (seat: number, opener: HTMLElement | null) => void;
   /** Damage was started from a seat, by a drag or from its menu. */
   onDeal: (request: DamageRequest, opener: HTMLElement | null) => void;
+  /** "Each opponent loses" was started from a seat, by a drag or from its menu. */
+  onDrain: (source: number, opener: HTMLElement | null) => void;
   /** Counters, commander casts, the monarch and the initiative (S-6.4.5). */
   onSend: (event: LocalEvent) => void;
 }) {
@@ -69,6 +73,10 @@ export function TableView({
   };
   const canTake = (seat: number) => canChangeLife(state, role, mySeat, seat);
   const canMoveTokens = seats.some((s) => canTake(s.seat));
+  const canDeal = (seat: number) => canDealFrom(state, role, mySeat, seat);
+  const drainers = seats
+    .map((s) => s.seat)
+    .filter((seat) => canDeal(seat) && damageTargets(state, seat).length > 0);
   const what = (drag: DragData) => {
     if (drag.type === 'token') return `the ${drag.token}`;
     const seat = state.seats.find((s) => s.seat === drag.seat);
@@ -77,18 +85,26 @@ export function TableView({
       : `damage from ${nameOf(drag.seat)}`;
   };
   const picked = (active: Active) => what(active.data.current as DragData);
-  const target = (data: unknown) => nameOf((data as SeatDropData).seat);
+  const target = (data: unknown) => {
+    const drop = data as DropData;
+    return 'sources' in drop ? 'Each opponent' : nameOf(drop.seat);
+  };
 
   const onDragEnd = ({ active, over, activatorEvent }: DragEndEvent) => {
     setDragged(null);
     const drag = active.data.current as DragData;
     if (!over) return;
-    const { seat } = over.data.current as SeatDropData;
+    const drop = over.data.current as DropData;
+    const opener = activatorEvent.target instanceof HTMLElement ? activatorEvent.target : null;
+    if ('sources' in drop) {
+      if (drag.type === 'life') onDrain(drag.seat, opener);
+      return;
+    }
+    const { seat } = drop;
     if (drag.type === 'token') {
       onSend({ type: `${drag.token}_set`, payload: { seat } });
       return;
     }
-    const opener = activatorEvent.target instanceof HTMLElement ? activatorEvent.target : null;
     onDeal(
       drag.type === 'commander'
         ? {
@@ -137,34 +153,39 @@ export function TableView({
               ),
           )}
       </div>
-      <ol className="table-seats" aria-label="Seats">
-        {seats.map((seat, i) => (
-          <SeatDrop
-            key={seat.seat}
-            data={{
-              seat: seat.seat,
-              eliminated: seat.elimination_reason !== null,
-              canTake: canTake(seat.seat),
-            }}
-            style={{
-              gridColumn: `${slots[i]?.column} / span ${SEAT_SPAN}`,
-              gridRow: `${slots[i]?.row} / span ${SEAT_SPAN}`,
-            }}
-          >
-            <SeatPanel
-              state={state}
-              seat={seat}
-              isMine={mySeat === seat.seat}
-              canChange={canTake(seat.seat)}
-              canMoveTokens={canMoveTokens}
-              onSend={onSend}
-              onLifeChange={onLifeChange}
-              onConcede={canConcede(state, role, mySeat, seat.seat) ? onConcede : undefined}
-              onDeal={canDealFrom(state, role, mySeat, seat.seat) ? onDeal : undefined}
-            />
-          </SeatDrop>
-        ))}
-      </ol>
+      <div className="table-middle">
+        <ol className="table-seats" aria-label="Seats">
+          {seats.map((seat, i) => (
+            <SeatDrop
+              key={seat.seat}
+              data={{
+                seat: seat.seat,
+                eliminated: seat.elimination_reason !== null,
+                canTake: canTake(seat.seat),
+              }}
+              style={{
+                gridColumn: `${slots[i]?.column} / span ${SEAT_SPAN}`,
+                gridRow: `${slots[i]?.row} / span ${SEAT_SPAN}`,
+              }}
+            >
+              <SeatPanel
+                state={state}
+                seat={seat}
+                isMine={mySeat === seat.seat}
+                canChange={canTake(seat.seat)}
+                canMoveTokens={canMoveTokens}
+                onSend={onSend}
+                onLifeChange={onLifeChange}
+                onConcede={canConcede(state, role, mySeat, seat.seat) ? onConcede : undefined}
+                onDeal={canDeal(seat.seat) ? onDeal : undefined}
+                onDrain={drainers.includes(seat.seat) ? onDrain : undefined}
+              />
+            </SeatDrop>
+          ))}
+        </ol>
+        {/* After the seats, so that the arrow keys reach them first. Its slot is always there. */}
+        <div className="group-slot">{drainers.length > 0 && <GroupDrop sources={drainers} />}</div>
+      </div>
       {/* The dragged item follows the pointer here, outside the panels that clip it. */}
       <DragOverlay dropAnimation={null}>
         {dragged && <span className="drag-preview">{what(dragged)}</span>}

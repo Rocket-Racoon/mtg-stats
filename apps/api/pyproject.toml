@@ -15,6 +15,7 @@ dependencies = [
     "arq>=0.28",
     "redis>=5.3.1",
     "argon2-cffi>=25.1",
+    "ijson>=3.6.0",
 ]
 
 [dependency-groups]
@@ -67,6 +68,10 @@ known-first-party = ["app", "tests"]
 strict = true
 python_version = "3.12"
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = "ijson"  # ships no type hints
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "app"]

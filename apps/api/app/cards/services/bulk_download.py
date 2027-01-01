@@ -48,6 +48,9 @@ logger = logging.getLogger("app.cards.bulk_download")
 
 CHUNK_SIZE = 1024 * 1024
 """Download chunk size in bytes (1 MB), so memory stays flat whatever the file size."""
+MAX_ENCODED_BULK_BYTES = 4 * 1024**3
+"""Cap on the decoded size of a body served with ``Content-Encoding`` (the index size does not
+apply to it)."""
 BULK_INDEX_PATH = "/bulk-data"
 MAX_ERROR_LENGTH = 2000
 
@@ -296,12 +299,17 @@ async def _download(client: ScryfallClient, info: BulkFileInfo, fd: int) -> int:
     written = 0
     with os.fdopen(fd, "wb") as out:
         async with client.stream_bulk(info.download_uri) as response:
+            encoding = response.headers.get("Content-Encoding", "").strip().lower()
+            limit = info.size if encoding in ("", "identity") else MAX_ENCODED_BULK_BYTES
             async for chunk in response.aiter_bytes(CHUNK_SIZE):
                 await asyncio.to_thread(out.write, chunk)
                 written += len(chunk)
+                if written > limit:
+                    raise BulkDownloadError(
+                        f"{info.kind}: received more than {limit} bytes, index size is {info.size}"
+                    )
             transferred = response.num_bytes_downloaded
             declared = response.headers.get("Content-Length")
-            encoding = response.headers.get("Content-Encoding", "").strip().lower()
     if declared is not None and declared.isdigit() and int(declared) != transferred:
         raise BulkDownloadError(
             f"{info.kind}: received {transferred} bytes, Content-Length said {declared}"

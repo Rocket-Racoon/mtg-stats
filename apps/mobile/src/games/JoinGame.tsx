@@ -101,6 +101,7 @@ export function JoinGame({ initialCode = '' }: { initialCode?: string }) {
   if (seated) {
     const leave = () => {
       if (seated.guestToken) forget(seated.code);
+      setCode('');
       setSeated(null);
     };
     return (

@@ -115,7 +115,7 @@ export interface SyncEngine {
 interface Pending {
   eventId: string;
   envelope: EventEnvelope;
-  /** The server's seq once it is known to be stored. */
+  /** The server's seq once it is known to be stored; it stays pending until that event is here. */
   seq: number | null;
   cancelResend: (() => void) | null;
 }
@@ -154,6 +154,8 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   let attempts = 0;
   let cancelReconnect: (() => void) | null = null;
   let cancelGap: (() => void) | null = null;
+  /** The confirmed seq the gap timer was armed at: any progress restarts it. */
+  let gapAt = 0;
 
   const publish = (change: Partial<SyncSnapshot> = {}) => {
     snapshot = {
@@ -259,18 +261,17 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   };
 
   /**
-   * Apply everything that is next in line: buffered events, or an acked event of ours whose
-   * broadcast is not here yet. A remaining gap, or an event this client cannot apply (a revert of
-   * something older than the snapshot), is repaired by a new `welcome`.
+   * Apply every buffered event that is next in line. Only a stored event is ever confirmed, never
+   * the envelope sent here: the server may rewrite a payload (`game_started.started_at`). A gap,
+   * an ack whose event does not come, or an event this client cannot apply (a revert of something
+   * older than the snapshot) is repaired by a new `welcome`.
    */
   const drain = () => {
     if (confirmed === null) return;
     for (;;) {
-      const seq: number = confirmed.last_seq + 1;
-      const own = pending.find((entry) => entry.seq === seq);
-      const event = future.get(seq) ?? (own && { ...own.envelope, seq });
+      const event = future.get(confirmed.last_seq + 1);
       if (event === undefined) break;
-      future.delete(seq);
+      future.delete(event.seq!);
       if (!advance(event)) {
         reconnectLater();
         return;
@@ -279,11 +280,13 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       if (stored) remove(stored);
     }
     const waiting = future.size > 0 || pending.some((entry) => entry.seq !== null);
-    if (!waiting) {
+    if (!waiting || gapAt !== confirmed.last_seq) {
       cancelGap?.();
       cancelGap = null;
-    } else {
-      cancelGap ??= setTimer(() => {
+    }
+    if (waiting && cancelGap === null) {
+      gapAt = confirmed.last_seq;
+      cancelGap = setTimer(() => {
         cancelGap = null;
         reconnectLater();
       }, RESEND_AFTER_MS);
@@ -305,6 +308,8 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     }
     drain();
     if (!authed) return;
+    // Known limitation: the snapshot does not say which event_ids it holds, so an event stored
+    // before a reconnect but never acked shows twice until the resend's `ack` arrives.
     for (const entry of pending) if (entry.seq === null) send(entry);
     publish({ status: 'online', role: message.role, seat: message.seat });
   };
@@ -419,6 +424,10 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
 
     submit(local) {
       if (stopped || confirmed === null) return { ok: false, code: 'not_ready' };
+      // A pending event's seq is only a guess: a revert aimed at it could undo someone else's.
+      if (local.type === 'event_reverted' && local.payload.target_seq > confirmed.last_seq) {
+        return { ok: false, code: 'not_revertible' };
+      }
       const eventId = options.createEventId();
       // The server sets the real actor; no reducer reads it.
       const envelope: EventEnvelope = {

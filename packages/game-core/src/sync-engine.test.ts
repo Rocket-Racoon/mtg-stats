@@ -25,11 +25,17 @@ const SETUP: EventEnvelope[] = [
   make('game_started', { first_seat: 1, started_at: '2026-11-21T12:00:00.000Z' }),
 ].map((e, i) => ({ ...e, seq: i + 1 }));
 
+const SERVER_STARTED_AT = '2027-01-01T00:00:00.000Z';
+
 /** The server of #575: dedupe by event_id, reduce over the log, ack the sender, broadcast. */
 class FakeServer {
-  log: EventEnvelope[] = [...SETUP];
+  log: EventEnvelope[];
   clients: FakeSocket[] = [];
   forceReject: string | null = null;
+
+  constructor(log: readonly EventEnvelope[] = SETUP) {
+    this.log = [...log];
+  }
 
   get state(): GameState {
     const result = replay(initialState(GAME_ID), this.log);
@@ -55,7 +61,10 @@ class FakeServer {
       socket.push({ type: 'ack', event_id, seq: stored.seq! });
       return;
     }
-    const event = make(type, payload as Record<string, unknown>, {
+    // As the real server, which sets the start time itself.
+    const written =
+      type === 'game_started' ? { ...payload, started_at: SERVER_STARTED_AT } : payload;
+    const event = make(type, written as Record<string, unknown>, {
       event_id,
       seq: this.log.length + 1,
       ts: '2026-11-21T12:00:01.000Z',
@@ -244,11 +253,102 @@ describe('sync engine', () => {
     a.socket.down.reverse(); // ack first
 
     a.socket.toClient();
-    expect(a.snapshot.pendingCount).toBe(0);
-    expect(canon(a.snapshot.state)).toBe(canon(server.state));
+    expect(a.snapshot.pendingCount).toBe(1); // the ack alone confirms nothing
+    expect(lifeOf(a.snapshot.state)).toBe(37);
+    expect(lifeOf(a.snapshot.confirmed)).toBe(40);
 
     a.socket.toClient();
+    expect(a.snapshot.pendingCount).toBe(0);
+    expect(canon(a.snapshot.confirmed)).toBe(canon(server.state));
     expect(canon(a.snapshot.state)).toBe(canon(server.state));
+  });
+
+  it.each(['ack first', 'event first'])(
+    'ends with the start time the server wrote (%s)',
+    async (order) => {
+      const server = new FakeServer(SETUP.slice(0, 2));
+      const a = client(server);
+      await a.join();
+      a.engine.submit({
+        type: 'game_started',
+        payload: { first_seat: 1, started_at: '2000-01-01T00:00:00.000Z' },
+      });
+      a.socket.toServer();
+      if (order === 'ack first') a.socket.down.reverse();
+
+      a.socket.deliver();
+
+      expect(a.snapshot.pendingCount).toBe(0);
+      expect(a.snapshot.confirmed!.started_at).toBe(SERVER_STARTED_AT);
+      expect(canon(a.snapshot.state)).toBe(canon(server.state));
+    },
+  );
+
+  it('does not reconnect while acks keep running ahead of their events', async () => {
+    const server = new FakeServer();
+    const a = client(server);
+    await a.join();
+    a.life(-1);
+    a.socket.toServer();
+    a.socket.down.reverse();
+    a.socket.toClient(); // ack 1
+
+    a.advance(4000);
+    a.life(-1);
+    a.socket.toServer(); // down: event 1, event 2, ack 2
+    a.socket.down.splice(1, 0, ...a.socket.down.splice(2));
+    a.socket.toClient(); // event 1
+    a.socket.toClient(); // ack 2
+    a.advance(4000);
+
+    expect(a.sockets).toHaveLength(1);
+    a.socket.deliver();
+    expect(canon(a.snapshot.state)).toBe(canon(server.state));
+  });
+
+  it('takes an older welcome on re-auth and the catch-up that repeats events', async () => {
+    const server = new FakeServer();
+    const a = client(server);
+    await a.join();
+    const older = server.state;
+    remote(server, -1);
+    remote(server, -2);
+    a.socket.deliver();
+
+    a.socket.handlers.onMessage({ type: 'auth_expired' });
+    await tick();
+    a.socket.up.length = 0; // answered by hand, with a snapshot from before both events
+    a.socket.push({
+      type: 'welcome',
+      role: 'player',
+      seat: 1,
+      state: older,
+      last_seq: older.last_seq,
+    });
+    for (const event of server.log.slice(SETUP.length)) server.broadcast(event);
+    for (const event of server.log.slice(SETUP.length)) server.broadcast(event);
+    a.socket.deliver();
+
+    expect(a.sockets).toHaveLength(1);
+    expect(canon(a.snapshot.confirmed)).toBe(canon(server.state));
+    expect(canon(a.snapshot.state)).toBe(canon(server.state));
+  });
+
+  it('refuses a revert of a seq that is not confirmed yet', async () => {
+    const server = new FakeServer();
+    const a = client(server);
+    await a.join();
+    a.life(-3);
+    const predicted = a.snapshot.state!.last_seq;
+
+    expect(a.engine.submit({ type: 'event_reverted', payload: { target_seq: predicted } })).toEqual(
+      {
+        ok: false,
+        code: 'not_revertible',
+      },
+    );
+    expect(a.snapshot.pendingCount).toBe(1);
+    expect(submits(a.socket)).toHaveLength(1);
   });
 
   it('buffers events that arrive out of order', async () => {

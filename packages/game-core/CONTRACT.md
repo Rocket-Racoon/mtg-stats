@@ -158,7 +158,7 @@ The registry is closed: a type that is not in this table is rejected with `unkno
 | `deck_assigned`        | `seat`, `deck_version_id`, `commanders`                                                | S-6.1.6       |
 | `commanders_set`       | `seat`, `commanders`                                                                   | S-6.1.6       |
 | `control_mode_changed` | `mode` (`own_seat` or `host_all`)                                                      | S-6.8.2       |
-| `game_started`         | `first_seat`, `started_at` (timestamp; the server overwrites it, see 4.3)              | S-6.1.6       |
+| `game_started`         | `first_seat`, `started_at` (timestamp; server-set), `random_first_seat`? (see 4.3)     | S-6.1.6       |
 | `turn_passed`          | none (`{}`)                                                                            | S-6.1.6       |
 | `life_changed`         | `seat`, `delta`, `source_seat?`                                                        | S-6.1.3       |
 | `commander_damage`     | `source_seat`, `commander` (index), `target_seat`, `amount`                            | S-6.1.4       |

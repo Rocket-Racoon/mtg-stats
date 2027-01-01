@@ -1,9 +1,9 @@
-"""ORM models of the ``games`` domain: ``Game`` (append path columns only) and ``GameEvent``.
+"""ORM models of the ``games`` domain: ``Game``, ``GameSeat`` and ``GameEvent``.
 
-S-6.3.1 creates the ``games`` table with only what the event-log append path needs: the id, the
-owning playgroup, the ``state`` snapshot, ``last_seq`` and the timestamps. The lifecycle columns
-(status, the four settings columns, host, short code, results) and ``GameSeat`` belong to S-6.2.1
-and later stories, which extend the table by migration.
+S-6.3.1 created the ``games`` table for the event-log append path; S-6.2.1 added the status, the
+settings, the host, the short code and ``GameSeat``. Results arrive with later stories. The
+status and settings columns mirror ``games.state`` and are written together with it; ``state``
+(and behind it the log) is the truth.
 
 ``game_events`` is append-only (CONTRACT.md, architecture section 6.1). Only the repository's
 ``append`` inserts rows; the two audited operations (``games.reassign_player``,
@@ -24,6 +24,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
@@ -36,6 +37,13 @@ from app.core.db import Base, IdMixin, TimestampMixin, UtcDateTime
 # a pooled connection.
 AUDITED_MUTATION_SETTING = "app.game_events_audited_mutation"
 """Transaction-local setting (``set_config(..., true)``) that lets the audited operations pass."""
+
+SHORT_CODE_LENGTH = 6
+OPEN_STATUSES = ("lobby", "active", "ending")
+"""Statuses in which a game's short code is reserved."""
+
+_STATUS_LIST = "'lobby', 'active', 'ending', 'finished', 'abandoned'"
+_OPEN_LIST = ", ".join(f"'{status}'" for status in OPEN_STATUSES)
 
 
 class Game(IdMixin, TimestampMixin, Base):
@@ -52,6 +60,20 @@ class Game(IdMixin, TimestampMixin, Base):
         CheckConstraint("jsonb_typeof(state) = 'object'", name="state_is_object"),
         # Playgroup deletion finds its games by this column; it also covers the foreign key.
         Index("ix_games_playgroup_id", "playgroup_id"),
+        CheckConstraint(f"status IN ({_STATUS_LIST})", name="status_valid"),
+        CheckConstraint("trust_mode IN ('casual', 'strict')", name="trust_mode_valid"),
+        CheckConstraint("starting_life BETWEEN 1 AND 999", name="starting_life_range"),
+        CheckConstraint(
+            "commander_damage_threshold BETWEEN 1 AND 99", name="commander_damage_threshold_range"
+        ),
+        CheckConstraint("poison_threshold BETWEEN 1 AND 99", name="poison_threshold_range"),
+        # A short code is unique among the games that can still be joined.
+        Index(
+            "uq_games_short_code_open",
+            "short_code",
+            unique=True,
+            postgresql_where=text(f"short_code <> '' AND status IN ({_OPEN_LIST})"),
+        ),
     )
 
     # The reference is downward (games sits above playgroups, architecture 4.2). It has no
@@ -60,6 +82,34 @@ class Game(IdMixin, TimestampMixin, Base):
     playgroup_id: Mapped[UUID] = mapped_column(ForeignKey("playgroups.id"))
     state: Mapped[dict[str, Any]] = mapped_column(JSONB)
     last_seq: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    status: Mapped[str] = mapped_column(String(16), default="lobby", server_default="lobby")
+    starting_life: Mapped[int] = mapped_column(SmallInteger, default=40, server_default="40")
+    commander_damage_threshold: Mapped[int] = mapped_column(
+        SmallInteger, default=21, server_default="21"
+    )
+    poison_threshold: Mapped[int] = mapped_column(SmallInteger, default=10, server_default="10")
+    trust_mode: Mapped[str] = mapped_column(String(8), default="casual", server_default="casual")
+    # Null only for rows that predate game creation (S-6.2.1); ``create_game`` always sets it.
+    host_player_id: Mapped[UUID | None] = mapped_column(ForeignKey("players.id"), default=None)
+    short_code: Mapped[str] = mapped_column(
+        String(SHORT_CODE_LENGTH), default="", server_default=""
+    )
+
+
+class GameSeat(IdMixin, Base):
+    """A taken seat of a game. ``player_id`` is null for a seat with a name only (S-6.8.4)."""
+
+    __tablename__ = "game_seats"
+    __table_args__ = (
+        UniqueConstraint("game_id", "seat"),
+        UniqueConstraint("game_id", "player_id"),
+        CheckConstraint("seat BETWEEN 1 AND 8", name="seat_range"),
+        Index("ix_game_seats_player_id", "player_id"),
+    )
+
+    game_id: Mapped[UUID] = mapped_column(ForeignKey("games.id"))
+    seat: Mapped[int] = mapped_column(SmallInteger)
+    player_id: Mapped[UUID | None] = mapped_column(ForeignKey("players.id"), default=None)
 
 
 class GameEvent(IdMixin, Base):

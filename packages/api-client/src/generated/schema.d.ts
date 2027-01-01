@@ -442,6 +442,31 @@ export interface paths {
         patch: operations["playgroups_update_playgroup"];
         trace?: never;
     };
+    "/api/v1/playgroups/{playgroup_id}/games": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a game
+         * @description Create a game in the lobby; the caller is its host. Any active member may.
+         *
+         *     The body is optional. `starting_life` is 1-999 and both thresholds 1-99 (defaults: the
+         *     playgroup's, 40 / 21 / 10), `trust_mode` is `casual` (default) or `strict`, and `take_seat`
+         *     (default true) seats the host in seat 1. A value out of range is 422 `validation_error`,
+         *     naming the field. A non-member, a former member or an unknown playgroup gets 404.
+         */
+        post: operations["games_create_game"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/playgroups/{playgroup_id}/guests": {
         parameters: {
             query?: never;
@@ -719,6 +744,92 @@ export interface components {
          */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
+        };
+        /**
+         * GameCreate
+         * @description Settings of a new game. A value left out takes the playgroup's default.
+         */
+        GameCreate: {
+            /** Commander Damage Threshold */
+            commander_damage_threshold?: number | null;
+            /** Poison Threshold */
+            poison_threshold?: number | null;
+            /** Starting Life */
+            starting_life?: number | null;
+            /**
+             * Take Seat
+             * @default true
+             */
+            take_seat: boolean;
+            /**
+             * Trust Mode
+             * @default casual
+             * @enum {string}
+             */
+            trust_mode: "casual" | "strict";
+        };
+        /**
+         * GameOut
+         * @description A game.
+         */
+        GameOut: {
+            /** Commander Damage Threshold */
+            commander_damage_threshold: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Host Player Id
+             * Format: uuid
+             */
+            host_player_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Seq */
+            last_seq: number;
+            /**
+             * Playgroup Id
+             * Format: uuid
+             */
+            playgroup_id: string;
+            /** Poison Threshold */
+            poison_threshold: number;
+            /** Seats */
+            seats: components["schemas"]["GameSeatOut"][];
+            /** Short Code */
+            short_code: string;
+            /** Starting Life */
+            starting_life: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "lobby" | "active" | "ending" | "finished" | "abandoned";
+            /**
+             * Trust Mode
+             * @enum {string}
+             */
+            trust_mode: "casual" | "strict";
+        };
+        /**
+         * GameSeatOut
+         * @description A taken seat.
+         */
+        GameSeatOut: {
+            /** Name */
+            name: string;
+            /**
+             * Player Id
+             * Format: uuid
+             */
+            player_id: string;
+            /** Seat */
+            seat: number;
         };
         /**
          * GuestCreate
@@ -3436,6 +3547,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlaygroupOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    games_create_game: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                playgroup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GameCreate"] | null;
+            };
+        };
+        responses: {
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameOut"];
                 };
             };
             /** @description Unauthorized */

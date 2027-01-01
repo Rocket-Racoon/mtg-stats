@@ -8,7 +8,8 @@ module is its authenticator for games:
 2. the game exists, else 4404;
 3. the caller is the host (``host``) or sits at a seat (``player``), else 4403.
 
-The host is whoever created the game: the actor of ``game_created``, the first event of the log.
+The host is ``games.host_player_id``, set when the game is created (S-6.2.1) and also the actor of
+``game_created``.
 Playgroup membership alone does not admit anyone. The ``spectator`` role of the protocol is
 granted by the watch flow of S-6.8.1, which does not exist yet.
 
@@ -25,14 +26,15 @@ from app.core import websocket as rooms
 from app.core.auth import InvalidTokenError, decode_guest_token, decode_token
 from app.core.errors import NotFoundError, PermissionDeniedError
 from app.core.logging import log_context
+from app.games import repository
 from app.games.core import WireParseError, loads_wire
-from app.games.schemas import PresenceEntry, RoomRole, Welcome
-from app.games.services.events import get_snapshot, read_events_since
+from app.games.services.events import get_snapshot
 from app.games.services.guest_access import (
     GameActor,
     authenticate_game_token,
     guest_access_deadline,
 )
+from app.games.socket_schemas import PresenceEntry, RoomRole, Welcome
 
 
 def _check_token_without_game(token: str) -> None:
@@ -46,15 +48,6 @@ def _check_token_without_game(token: str) -> None:
         raise rooms.SocketRejectedError(rooms.CLOSE_UNAUTHENTICATED) from None
 
 
-async def _host_player_id(sessions: rooms.SessionOpener, game_id: UUID) -> str | None:
-    async with sessions() as session:
-        first = await read_events_since(session, game_id, 0, limit=1)
-    if not first or first[0].type != "game_created":
-        return None
-    player_id = first[0].actor.get("player_id")
-    return player_id if isinstance(player_id, str) else None
-
-
 async def _join(
     sessions: rooms.SessionOpener, game_id: UUID, token: str
 ) -> tuple[GameActor, Welcome]:
@@ -62,6 +55,7 @@ async def _join(
         async with sessions() as session:
             actor = await authenticate_game_token(session, game_id, token)
             state, last_seq = await get_snapshot(session, game_id)
+            game = await repository.get_game(session, game_id)
     except InvalidTokenError:
         raise rooms.SocketRejectedError(rooms.CLOSE_UNAUTHENTICATED) from None
     except PermissionDeniedError:
@@ -74,7 +68,8 @@ async def _join(
         (s.seat for s in state.seats if player_id is not None and s.player_id == player_id), None
     )
     role: RoomRole
-    is_host = actor.kind == "user" and player_id == await _host_player_id(sessions, game_id)
+    # ``get_snapshot`` found the game, so the row is there.
+    is_host = actor.kind == "user" and game is not None and actor.player_id == game.host_player_id
     if player_id is not None and is_host:
         role = "host"
     elif seat is not None:

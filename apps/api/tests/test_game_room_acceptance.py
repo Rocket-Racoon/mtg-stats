@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 from fastapi import FastAPI
 
@@ -23,6 +24,8 @@ from tests.factories import (
     create,
 )
 from tests.games_support import submission
+from tests.playgroup_support import join as join_playgroup
+from tests.playgroup_support import make_user
 from tests.ws_support import FAST, PATIENT, Socket, connect, use_test_sockets
 
 # The test database is never migrated: build the real tables in the rolled-back transaction.
@@ -66,7 +69,8 @@ async def make_table(session: AppSession) -> Table:
     table.member_user, table.member_id = await _player(session)
     table.outsider_user, _ = await _player(session)
     table.guest_id = (await create(session, GuestPlayerFactory)).id
-    table.game_id = (await create(session, GameFactory, playgroup_id=group.id)).id
+    game = await create(session, GameFactory, playgroup_id=group.id, host_player_id=table.host_id)
+    table.game_id = game.id
     await log(session, table, "game_created", {"settings": SETTINGS})
     for seat, player_id in ((1, table.member_id), (2, table.guest_id)):
         payload = {"seat": seat, "player_id": str(player_id), "name": f"Seat {seat}"}
@@ -170,6 +174,20 @@ async def test_seated_host_is_host_and_has_their_seat(
     async with connect(serve(api_app, db_session), table.path) as socket:
         welcome = await join(socket, user_token(table.host_user))
     assert (welcome["role"], welcome["seat"]) == ("host", 3)
+
+
+async def test_creator_of_a_game_made_through_the_api_joins_as_host(
+    db_session: AppSession, api_app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    group_id = (await create(db_session, PlaygroupFactory)).id
+    user_id, player_id, headers = await make_user(db_session)
+    await join_playgroup(db_session, group_id, player_id)
+    created = await client.post(f"/api/v1/playgroups/{group_id}/games", headers=headers)
+    assert created.status_code == 201
+    path = f"/ws/games/{created.json()['id']}"
+    async with connect(serve(api_app, db_session), path) as socket:
+        welcome = await join(socket, user_token(user_id))
+    assert (welcome["role"], welcome["seat"], welcome["last_seq"]) == ("host", 1, 2)
 
 
 # --- criterion 2: close codes --------------------------------------------------------------

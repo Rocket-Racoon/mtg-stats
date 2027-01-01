@@ -1,9 +1,9 @@
 """Public interface of the ``games`` domain; other code imports only from here.
 
 This is the pure game core (S-6.1.1): the reducer, the contract models and canonical JSON, and
-the event log (S-6.3.1): :func:`append_event` and the read functions, and
-:func:`rebuild_state` (S-6.3.8), which repairs the snapshot from the log. The WebSocket room
-(S-6.3.2) is :func:`serve_game_room`.
+the event log (S-6.3.1): :func:`append_event` and the read functions, :func:`create_game`
+(S-6.2.1), :func:`rebuild_state` (S-6.3.8), which repairs the snapshot from the log, and
+:func:`serve_game_room`, the WebSocket room (S-6.3.2).
 """
 
 import app.playgroups.services  # noqa: F401  (``games.models`` has a foreign key to ``playgroups``)
@@ -34,6 +34,7 @@ from app.games.core import (
     reduce,
     replay,
 )
+from app.games.services.create import GameInfo, GameStatus, SeatInfo, create_game
 from app.games.services.events import (
     Appended,
     AppendResult,
@@ -80,8 +81,10 @@ __all__ = [
     "EventRejectedError",
     "GameActor",
     "GameActorDep",
+    "GameInfo",
     "GameLogCorruptError",
     "GameState",
+    "GameStatus",
     "InvalidActorError",
     "LogGapError",
     "RebuildError",
@@ -92,6 +95,7 @@ __all__ = [
     "ReplayOk",
     "ReplayResult",
     "Seat",
+    "SeatInfo",
     "Settings",
     "StoredEvent",
     "WireParseError",
@@ -100,6 +104,7 @@ __all__ = [
     "authenticate_game_token",
     "canonical_bytes",
     "canonical_json",
+    "create_game",
     "format_ts",
     "get_event",
     "get_game_actor",

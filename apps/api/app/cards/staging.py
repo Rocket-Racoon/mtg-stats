@@ -4,28 +4,33 @@ The tables exist only inside the loading transaction (``ON COMMIT DROP``), so th
 migration. Their columns copy the types of the target table.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import (
     Column,
+    ColumnElement,
     Integer,
     MetaData,
+    Select,
     String,
     Table,
     Text,
+    exists,
     func,
     literal,
     literal_column,
     select,
     text,
     tuple_,
+    update,
 )
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.schema import CreateTable
+from sqlalchemy.sql.base import ReadOnlyColumnCollection
 from sqlalchemy.sql.dml import ReturningInsert
 
 ORDINAL = "_ordinal"
@@ -97,6 +102,63 @@ async def drop(session: AsyncSession, target: Target) -> None:
     await session.execute(text(f"DROP TABLE {target.staging_table().name}"))
 
 
+def _one_per_key(target: Target, staged: Table) -> Select[Any]:
+    """The staged rows reduced to one per key: lowest rank, then first seen."""
+    return (
+        select(*(staged.c[name] for name in target.columns))
+        .ext(distinct_on(staged.c[target.key]))
+        .order_by(staged.c[target.key], staged.c[RANK], staged.c[ORDINAL])
+    )
+
+
+async def count_keys(session: AsyncSession, target: Target) -> int:
+    """How many distinct keys are staged."""
+    staged = target.staging_table()
+    result = await session.execute(select(func.count(staged.c[target.key].distinct())))
+    return result.scalar_one()
+
+
+async def count_by(session: AsyncSession, target: Target, column: str) -> dict[str, int]:
+    """``value -> number of staged rows`` (one per key) of ``column``."""
+    rows = _one_per_key(target, target.staging_table()).subquery()
+    stmt = select(rows.c[column], func.count()).group_by(rows.c[column]).order_by(rows.c[column])
+    return {row[0]: row[1] for row in await session.execute(stmt)}
+
+
+async def changed_keys(
+    session: AsyncSession,
+    target: Target,
+    value: Callable[[ReadOnlyColumnCollection[str, Any]], ColumnElement[Any]],
+) -> list[Any]:
+    """Keys of existing rows whose ``value`` differs in the staged row. Call before the merge."""
+    table = target.table
+    rows = _one_per_key(target, target.staging_table()).subquery()
+    stmt = (
+        select(table.c[target.key])
+        .join(rows, rows.c[target.key] == table.c[target.key])
+        .where(value(table.c).is_distinct_from(value(rows.c)))
+        .order_by(table.c[target.key])
+    )
+    return list((await session.execute(stmt)).scalars())
+
+
+async def mark_missing(session: AsyncSession, target: Target) -> int:
+    """Set ``missing_since`` on target rows with no staged row; return how many were marked."""
+    table = target.table
+    staged = target.staging_table()
+    now = datetime.now(UTC)
+    stmt = (
+        update(table)
+        .where(
+            table.c.missing_since.is_(None),
+            ~exists().where(staged.c[target.key] == table.c[target.key]),
+        )
+        .values(missing_since=now, updated_at=now)
+        .returning(table.c[target.key])
+    )
+    return len((await session.execute(stmt)).all())
+
+
 async def merge(session: AsyncSession, target: Target) -> MergeCounts:
     """Upsert the staged rows into the target, one row per key (lowest rank, then first seen).
 
@@ -105,13 +167,8 @@ async def merge(session: AsyncSession, target: Target) -> MergeCounts:
     staged = target.staging_table()
     table = target.table
     now = datetime.now(UTC)
-    source = (
-        select(
-            *(staged.c[name] for name in target.columns),
-            literal(now, table.c.updated_at.type).label("updated_at"),
-        )
-        .ext(distinct_on(staged.c[target.key]))
-        .order_by(staged.c[target.key], staged.c[RANK], staged.c[ORDINAL])
+    source = _one_per_key(target, staged).add_columns(
+        literal(now, table.c.updated_at.type).label("updated_at")
     )
     statement = insert(table).from_select([*target.columns, "updated_at"], source)
     changed = [name for name in target.columns if name != target.key]

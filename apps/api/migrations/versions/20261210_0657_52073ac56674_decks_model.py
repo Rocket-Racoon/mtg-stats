@@ -4,7 +4,7 @@ Deck, immutable DeckVersion and DeckCard tables. The two-way reference between `
 ``deck_versions`` is closed with an ALTER after both tables exist.
 
 Revision ID: 52073ac56674
-Revises: 5a1c3e7d9b42
+Revises: b4894c9a4cf2
 Create Date: 2026-12-10 06:57:26.058272+00:00
 """
 
@@ -17,7 +17,7 @@ from alembic import op
 import app.core.db
 
 revision: str = "52073ac56674"
-down_revision: str | None = "5a1c3e7d9b42"
+down_revision: str | None = "b4894c9a4cf2"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

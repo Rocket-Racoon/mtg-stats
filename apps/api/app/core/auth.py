@@ -1,11 +1,17 @@
 """JWT issuing and decoding, and the ``current_user`` dependency (S-2.1.4).
 
-Tokens are HS256 JWTs signed with ``JWT_SECRET``. Both kinds carry ``sub``, ``exp``, ``iat``,
-``jti`` and ``type`` (``access`` or ``refresh``). Decoding accepts only HS256, so ``alg=none`` and
+Tokens are HS256 JWTs signed with ``JWT_SECRET``. Access and refresh tokens carry ``sub``,
+``exp``, ``iat``, ``jti`` and ``type`` (``access`` or ``refresh``). Decoding accepts only HS256,
+so ``alg=none`` and
 algorithm-confusion tokens fail. ``current_user`` only decodes the token; it never reads the
 database, so a deactivated user's access token works until it expires (at most the access
 lifetime). ``require_site_admin`` is the exception: it checks the database on every request
 through a checker that ``create_app`` registers. This module imports no domain.
+
+Guest tokens (S-2.3.2) are a third kind, ``type=guest``, with ``player_id`` and ``game_id`` claims
+and a hard-cap lifetime (``GUEST_TOKEN_MAX_DAYS``). :func:`decode_token` only accepts the type it
+is asked for, so ``current_user`` and ``/auth/refresh`` reject them. Whether a guest token is
+still valid for its game depends on the game, so ``games`` checks that (``get_game_actor``).
 """
 
 import secrets
@@ -149,6 +155,96 @@ def decode_token(
         raise InvalidTokenError from None
 
 
+@dataclass(frozen=True)
+class GuestTokenClaims:
+    """The validated claims of a guest token."""
+
+    player_id: UUID
+    game_id: UUID
+    jti: str
+    iat: datetime
+    exp: datetime
+
+
+def issue_guest_token(
+    player_id: UUID,
+    game_id: UUID,
+    *,
+    now: datetime | None = None,
+    settings: Settings | None = None,
+) -> IssuedToken:
+    """Sign a guest token for ``player_id`` in ``game_id``, expiring at the hard cap.
+
+    The lifetime is ``GUEST_TOKEN_MAX_DAYS`` (7 by default). The end of the game is not known
+    here, so the shorter "24 hours after the game ends" rule is applied on every use by ``games``.
+    """
+    settings = settings or get_settings()
+    issued_at = (now or datetime.now(UTC)).replace(microsecond=0)
+    lifetime = timedelta(days=settings.guest_token_max_days)
+    expires_at = issued_at + lifetime
+    jti = secrets.token_urlsafe(16)
+    payload = {
+        "sub": str(player_id),
+        "player_id": str(player_id),
+        "game_id": str(game_id),
+        "iat": int(issued_at.timestamp()),
+        "exp": int(expires_at.timestamp()),
+        "jti": jti,
+        "type": "guest",
+    }
+    token = jwt.encode(payload, settings.jwt_secret.get_secret_value(), algorithm=JWT_ALGORITHM)
+    return IssuedToken(
+        token=token, jti=jti, expires_at=expires_at, expires_in=int(lifetime.total_seconds())
+    )
+
+
+def decode_guest_token(token: str, *, settings: Settings | None = None) -> GuestTokenClaims:
+    """Verify a guest ``token`` (signature, algorithm, expiry, claims) and return its claims.
+
+    Raises:
+        InvalidTokenError: for any defect, or when the token is not a guest token.
+    """
+    settings = settings or get_settings()
+    try:
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret.get_secret_value(),
+            algorithms=[JWT_ALGORITHM],
+            options={"require": [*REQUIRED_CLAIMS, "player_id", "game_id"]},
+            leeway=0,
+        )
+        jti = payload["jti"]
+        if payload["type"] != "guest" or not isinstance(jti, str) or not jti:
+            raise InvalidTokenError
+        player_id = UUID(payload["player_id"])
+        game_id = UUID(payload["game_id"])
+        if (
+            str(player_id) != payload["player_id"]
+            or str(game_id) != payload["game_id"]
+            or payload["sub"] != payload["player_id"]
+        ):
+            raise InvalidTokenError
+        return GuestTokenClaims(
+            player_id=player_id,
+            game_id=game_id,
+            jti=jti,
+            iat=datetime.fromtimestamp(payload["iat"], UTC),
+            exp=datetime.fromtimestamp(payload["exp"], UTC),
+        )
+    except InvalidTokenError:
+        raise
+    except (
+        jwt.PyJWTError,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        OverflowError,
+        OSError,
+    ):
+        raise InvalidTokenError from None
+
+
 _bearer = HTTPBearer(auto_error=False, description="Access token from POST /auth/login.")
 
 
@@ -165,6 +261,15 @@ async def current_user(
         raise AuthenticationError
     claims = decode_token(credentials.credentials, expected_type="access")
     return CurrentUser(id=claims.sub, token_id=claims.jti)
+
+
+async def bearer_token(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> str:
+    """FastAPI dependency: the raw Bearer token, or a 401 ``unauthenticated`` when absent."""
+    if credentials is None or not credentials.credentials:
+        raise AuthenticationError
+    return credentials.credentials
 
 
 CurrentUserDep = Annotated[CurrentUser, Depends(current_user)]

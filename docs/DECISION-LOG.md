@@ -42,6 +42,7 @@ Added here as they happen.
 | R19 | 2027-01-01 | Undo (S-6.6.1): events before `game_started` cannot be reverted; a voided event can be reverted again (redo); a revert is accepted in any phase for now. | A revert must never un-start a game or change frozen settings. |
 | R20 | 2027-01-01 | The socket messages `submit` and `event` nest the game event under an `event` key. | The flat shape in architecture §6 cannot work: the event and the message both have a `type` field. |
 | R21 | 2027-01-01 | The `api` CI job may run for 40 minutes (was 20). | The suite takes about 20 minutes and was being cancelled. S-1.8.2 asks for 5 minutes, which is not met; making the suite faster is open. |
+| R22 | 2027-01-01 | The game socket refuses event types the reducer does not handle yet. | Their payloads are unchecked; a later handler could reject stored events and stop a game from rebuilding. |
 
 ## Mistakes
 

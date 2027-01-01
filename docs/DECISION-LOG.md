@@ -35,3 +35,4 @@ Added here as they happen.
 | R12 | 2026-12-31 | Review findings that do not block a merge are recorded as follow-ups (issue comment or the next related story), not fixed in the same pull request. | Keeps each pull request moving. Nothing blocking is deferred. |
 | R13 | 2026-12-31 | Demoting or removing an admin does not revoke the invites they created (open question on #86). | Keeps today's behaviour. The owner and remaining admins can revoke any invite. |
 | R14 | 2026-12-31 | The invite list does not show who created each invite (open question on #86). | No criterion asks for it and the API does not return it. |
+| R15 | 2027-01-01 | A non-member creating a game gets 404, not the 403 written in S-6.2.1. | Every other playgroup route hides the playgroup from non-members (S-2.4.1). |

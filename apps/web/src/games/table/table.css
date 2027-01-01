@@ -436,6 +436,92 @@ button.seat-life {
   touch-action: none;
 }
 
+/* Undo and recent actions (S-6.6.3). */
+.undo-button,
+.recent-toggle,
+.recent-actions button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.undo-button[aria-disabled='true'],
+.recent-actions button[aria-disabled='true'] {
+  opacity: 0.5;
+}
+
+/* Over the table, so that opening it moves nothing. */
+.recent-actions {
+  position: fixed;
+  z-index: 5;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(24rem, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-left: 2px solid var(--border);
+  background: var(--bg);
+}
+
+.recent-actions h3,
+.recent-actions p {
+  margin: 0;
+}
+
+.recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.recent-actions ol {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The button's place and the note's line are kept, so a revert does not move any row. */
+.recent-actions li {
+  min-height: 3.3125rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.recent-actions li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.recent-actions li > button {
+  width: 5rem;
+}
+
+/* The button's width, for a row without one. */
+.recent-actions li:not(:has(> button))::after {
+  content: '';
+  flex: none;
+  width: 5rem;
+}
+
+.recent-note {
+  display: block;
+  height: 1.25rem;
+  overflow: hidden;
+  color: var(--muted-fg);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 768px and up: the table fills the window and the page never scrolls. */
 @media (width >= 768px) {
   .shell.shell-table {

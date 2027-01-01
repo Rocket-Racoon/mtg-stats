@@ -203,10 +203,11 @@ async def test_a_type_is_accepted_once_it_has_a_handler(
 ) -> None:
     table = await make_table(db_session)
     await start(db_session, table)
-    monkeypatch.setitem(cast("dict[str, Any]", HANDLERS), "drain", HANDLERS["life_changed"])
+    monkeypatch.setitem(cast("dict[str, Any]", HANDLERS), "value_set", HANDLERS["life_changed"])
     async with connect(serve(api_app, db_session), table.path) as socket:
-        await join(socket, user_token(table.member_user))
-        reply = await submit(socket, envelope(table, "drain", {"source_seat": 1}))
+        await join(socket, user_token(table.host_user))
+        value = {"seat": 2, "field": "life", "value": 10}
+        reply = await submit(socket, envelope(table, "value_set", value))
     assert reply["type"] == "ack", reply
 
 

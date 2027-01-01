@@ -19,6 +19,7 @@ import { JoinWithInvitePage } from './pages/JoinWithInvitePage';
 import { PlaygroupHomePage } from './pages/PlaygroupHomePage';
 import { PlaygroupsPage } from './pages/PlaygroupsPage';
 import { SharedLinkPage } from './pages/SharedLinkPage';
+import { StatsPage } from './pages/StatsPage';
 import { RequireSession } from './session/RequireSession';
 import { SIGN_IN_PATH } from './session/sign-in';
 
@@ -84,7 +85,7 @@ export const routes: RouteObject[] = [
               { path: 'playgroups/:playgroupId/games/:gameId', element: <GameLobbyPage /> },
               { path: 'games', element: <GamesPage /> },
               { path: 'decks', element: <PlaceholderPage title="Decks" /> },
-              { path: 'stats', element: <PlaceholderPage title="Stats" /> },
+              { path: 'stats', element: <StatsPage /> },
               { path: 'collection', element: <PlaceholderPage title="Collection" /> },
               { path: 'leagues', element: <PlaceholderPage title="Leagues" /> },
               { path: 'account', element: <AccountPage /> },

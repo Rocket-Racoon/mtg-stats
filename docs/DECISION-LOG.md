@@ -44,6 +44,7 @@ Added here as they happen.
 | R21 | 2027-01-01 | The `api` CI job may run for 40 minutes (was 20). | The suite takes about 20 minutes and was being cancelled. S-1.8.2 asks for 5 minutes, which is not met; making the suite faster is open. |
 | R22 | 2027-01-01 | The game socket refuses event types the reducer does not handle yet. | Their payloads are unchecked; a later handler could reject stored events and stop a game from rebuilding. |
 | R23 | 2027-01-01 | A `group_drain` with no opponent left is valid and changes only the sequence number; `gain` is required. | Matches the contract written with the story (§4.8). |
+| R24 | 2027-01-01 | Accept both Scryfall bulk-data shapes; the live files are now gzipped JSON Lines (S-3.1.3, S-3.1.4). | Checked against the live API: `download_uri` and `size` are gone, so the criterion as written would fail every run. |
 
 ## Mistakes
 

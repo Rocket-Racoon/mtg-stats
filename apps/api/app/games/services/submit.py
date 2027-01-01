@@ -7,8 +7,9 @@ from uuid import UUID
 
 from app.core import websocket as rooms
 from app.core.db import after_commit
-from app.games.core import SCHEMA_VERSION, Actor, GameState
+from app.games.core import EVENT_TYPES, SCHEMA_VERSION, Actor, GameState
 from app.games.core.canonical import has_lone_surrogate
+from app.games.core.handlers import HANDLERS
 from app.games.services.events import (
     RejectCode,
     Rejected,
@@ -25,6 +26,15 @@ _MAX_ECHOED_ID = 64
 def event_message(event: StoredEvent) -> dict[str, Any]:
     """The ``event`` message for one stored event."""
     return Event(event=event.to_wire()).model_dump()
+
+
+def _not_implemented(event_type: object) -> bool:
+    """A registered type whose reducer is still a no-op (decision R22).
+
+    Its payload would be stored unvalidated, and its future handler could reject the log on
+    rebuild. A type is accepted as soon as it has a handler.
+    """
+    return isinstance(event_type, str) and event_type in EVENT_TYPES and event_type not in HANDLERS
 
 
 def _echoed_id(submission: Any) -> str | None:
@@ -64,7 +74,10 @@ async def _submit(
         state: GameState, host_player_id: UUID | None, event: Mapping[str, Any]
     ) -> RejectCode | None:
         role, seat = role_of(state, host_player_id, actor.player_id, is_user=actor.kind == "user")
-        return refusal(state, role, seat, event)
+        refused = refusal(state, role, seat, event)
+        if refused is None and _not_implemented(event.get("type")):
+            return "forbidden"
+        return refused
 
     async with sessions() as session:
         result = await append_event(

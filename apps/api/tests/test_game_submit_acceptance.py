@@ -3,7 +3,7 @@
 import asyncio
 import math
 import time
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -12,6 +12,8 @@ from fastapi import FastAPI
 from app.core.db import AppSession
 from app.core.websocket import SocketTiming
 from app.games import repository
+from app.games.core import EVENT_TYPES
+from app.games.core.handlers import HANDLERS
 from app.games.services import read_events_since, room
 from tests.games_support import submission
 from tests.test_game_room_acceptance import (
@@ -177,6 +179,35 @@ async def test_permission_is_checked_against_the_state_at_submit_time(
         await db_session.commit()
         reply = await submit(socket, envelope(table, "life_changed", {"seat": 2, "delta": -1}))
     assert (reply["type"], reply["code"]) == ("reject", "forbidden")
+
+
+# --- decision R22: types without a reducer handler -------------------------------------------
+
+
+@pytest.mark.parametrize("type_", sorted(set(EVENT_TYPES) - set(HANDLERS)))
+async def test_a_type_without_a_handler_is_rejected_and_not_stored(
+    db_session: AppSession, api_app: FastAPI, type_: str
+) -> None:
+    table = await make_table(db_session)
+    await start(db_session, table)
+    before = await log_size(db_session, table)
+    async with connect(serve(api_app, db_session), table.path) as socket:
+        await join(socket, user_token(table.host_user))
+        reply = await submit(socket, envelope(table, type_, {"anything": "goes"}))
+    assert (reply["type"], reply["code"]) == ("reject", "forbidden")
+    assert await log_size(db_session, table) == before
+
+
+async def test_a_type_is_accepted_once_it_has_a_handler(
+    db_session: AppSession, api_app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    table = await make_table(db_session)
+    await start(db_session, table)
+    monkeypatch.setitem(cast("dict[str, Any]", HANDLERS), "drain", HANDLERS["life_changed"])
+    async with connect(serve(api_app, db_session), table.path) as socket:
+        await join(socket, user_token(table.member_user))
+        reply = await submit(socket, envelope(table, "drain", {"source_seat": 1}))
+    assert reply["type"] == "ack", reply
 
 
 # --- criterion 5: refused by the reducer ----------------------------------------------------

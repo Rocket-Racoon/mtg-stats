@@ -48,6 +48,7 @@ Added here as they happen.
 | R25 | 2027-01-01 | Joining by code with the name of an existing guest returns 409 `player_name_taken`; the guest player is not reused (S-6.2.2). | Anyone with the code could otherwise play as someone else. A way for the host to seat an existing guest is still needed. |
 | R26 | 2027-01-01 | The web keeps a guest's game token in `localStorage` until it expires (7 days at most) (S-6.2.2). | Without it a reload loses the seat, since the name is then taken. On a shared device the next signed-out visitor to that code gets the seat. |
 | R27 | 2027-01-01 | A client asks for a random first player with `random_first_seat: true` on `game_started`; the server draws the seat (S-6.2.6). | The contract said the server chooses but not how a client asks. |
+| R28 | 2027-01-01 | In `ending`: turns may still pass without counting a round, a new end request replaces the old one, and win condition `other` needs a note (S-6.7.1). | The story did not say. Open: a winner who concedes in `ending` leaves a one-seat draw that S-6.7.3 rejects. |
 
 ## Mistakes
 

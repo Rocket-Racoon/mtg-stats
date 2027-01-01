@@ -4,6 +4,7 @@ import {
   canConcede,
   canDealFrom,
   type GameState,
+  type LocalEvent,
   type RoomRole,
 } from '@mtg-stats/game-core';
 import { useState } from 'react';
@@ -12,6 +13,7 @@ import type { DamageRequest } from './DamageDialog';
 import { collisionDetection, useTableSensors, type DragData, type SeatDropData } from './drag';
 import { SeatDrop } from './SeatDrop';
 import { SeatPanel } from './SeatPanel';
+import { TOKENS, TokenView } from './TokenView';
 import { commanderName, seatName, seatsInOrder } from './seat-info';
 import { SEAT_SPAN, seatSlots } from './seat-slots';
 
@@ -42,6 +44,7 @@ export function TableView({
   onLifeChange,
   onConcede,
   onDeal,
+  onSend,
 }: {
   state: GameState;
   mySeat: number | null;
@@ -52,6 +55,8 @@ export function TableView({
   onConcede: (seat: number, opener: HTMLElement | null) => void;
   /** Damage was started from a seat, by a drag or from its menu. */
   onDeal: (request: DamageRequest, opener: HTMLElement | null) => void;
+  /** Counters, commander casts, the monarch and the initiative (S-6.4.5). */
+  onSend: (event: LocalEvent) => void;
 }) {
   const seats = seatsInOrder(state);
   const slots = seatSlots(seats.length);
@@ -62,7 +67,10 @@ export function TableView({
     const seat = state.seats.find((s) => s.seat === id);
     return seat ? seatName(seat) : `Seat ${id}`;
   };
+  const canTake = (seat: number) => canChangeLife(state, role, mySeat, seat);
+  const canMoveTokens = seats.some((s) => canTake(s.seat));
   const what = (drag: DragData) => {
+    if (drag.type === 'token') return `the ${drag.token}`;
     const seat = state.seats.find((s) => s.seat === drag.seat);
     return drag.type === 'commander' && seat
       ? `commander damage from ${commanderName(seat, drag.commander)}`
@@ -76,6 +84,10 @@ export function TableView({
     const drag = active.data.current as DragData;
     if (!over) return;
     const { seat } = over.data.current as SeatDropData;
+    if (drag.type === 'token') {
+      onSend({ type: `${drag.token}_set`, payload: { seat } });
+      return;
+    }
     const opener = activatorEvent.target instanceof HTMLElement ? activatorEvent.target : null;
     onDeal(
       drag.type === 'commander'
@@ -115,11 +127,25 @@ export function TableView({
         },
       }}
     >
+      {canMoveTokens && TOKENS.some(({ token }) => state[token] === null) && (
+        <div className="token-tray">
+          {TOKENS.map(
+            ({ token }) =>
+              state[token] === null && (
+                <TokenView key={token} token={token} holder={null} movable />
+              ),
+          )}
+        </div>
+      )}
       <ol className="table-seats" aria-label="Seats">
         {seats.map((seat, i) => (
           <SeatDrop
             key={seat.seat}
-            data={{ seat: seat.seat, eliminated: seat.elimination_reason !== null }}
+            data={{
+              seat: seat.seat,
+              eliminated: seat.elimination_reason !== null,
+              canTake: canTake(seat.seat),
+            }}
             style={{
               gridColumn: `${slots[i]?.column} / span ${SEAT_SPAN}`,
               gridRow: `${slots[i]?.row} / span ${SEAT_SPAN}`,
@@ -129,7 +155,9 @@ export function TableView({
               state={state}
               seat={seat}
               isMine={mySeat === seat.seat}
-              canChange={canChangeLife(state, role, mySeat, seat.seat)}
+              canChange={canTake(seat.seat)}
+              canMoveTokens={canMoveTokens}
+              onSend={onSend}
               onLifeChange={onLifeChange}
               onConcede={canConcede(state, role, mySeat, seat.seat) ? onConcede : undefined}
               onDeal={canDealFrom(state, role, mySeat, seat.seat) ? onDeal : undefined}

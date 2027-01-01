@@ -159,16 +159,16 @@ describe('seat panel', () => {
     state.seats[1] = seat(2, { life: 34, poison: 3, energy: 2, experience: 1 });
     await open(state);
     const [ana, alice] = panels();
-    expect(within(ana!).getByText('Atraxa (tax 4)')).toBeInTheDocument();
-    expect(within(ana!).getByText('Tymna (tax 0)')).toBeInTheDocument();
+    expect(within(ana!).getByText('Atraxa')).toBeInTheDocument();
+    expect(within(ana!).getByText('Tymna')).toBeInTheDocument();
     expect(within(ana!).queryByText(/Poison/)).not.toBeInTheDocument();
     expect(within(alice!).getByText('34')).toBeInTheDocument();
     for (const text of [
-      'Poison 3',
+      'Poison 3 / 10',
       'Energy 2',
       'Experience 1',
-      'Ana (Atraxa): 7',
-      'Ana (Tymna): 3',
+      'Ana (Atraxa): 7 / 21',
+      'Ana (Tymna): 3 / 21',
     ]) {
       expect(within(alice!).getByText(text)).toBeInTheDocument();
     }

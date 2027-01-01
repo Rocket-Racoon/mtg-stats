@@ -1,9 +1,11 @@
-import type { EliminationReason, GameState, Seat } from '@mtg-stats/game-core';
-import type { KeyboardEvent } from 'react';
+import type { EliminationReason, GameState, LocalEvent, Seat } from '@mtg-stats/game-core';
+import { useId, useState, type KeyboardEvent } from 'react';
+import { CountersPanel } from './CountersPanel';
 import type { DamageRequest } from './DamageDialog';
 import { Draggable } from './Draggable';
 import { LifeControls, useLifeBatch } from './LifeControls';
 import { SeatMenu, type SeatMenuItem } from './SeatMenu';
+import { Icon, TOKENS, TokenView } from './TokenView';
 import {
   REASON_LABEL,
   commanderName,
@@ -21,20 +23,6 @@ const REASON_ICON: Record<EliminationReason, string> = {
   concession: 'M5 21V3h13l-3 4 3 4H5',
   declared: 'M6 6l12 12M18 6 6 18',
 };
-const CROWN = 'M3 7l5 4 4-6 4 6 5-4-2 12H5z';
-const DUNGEON = 'M4 21V10a8 8 0 0 1 16 0v11M9 21v-7h6v7';
-
-function Icon({ path, label }: { path: string; label?: string }) {
-  return (
-    <svg
-      className="seat-icon"
-      viewBox="0 0 24 24"
-      {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
-    >
-      <path d={path} />
-    </svg>
-  );
-}
 
 export function SeatPanel({
   state,
@@ -44,6 +32,8 @@ export function SeatPanel({
   onLifeChange,
   onConcede,
   onDeal,
+  canMoveTokens,
+  onSend,
 }: {
   state: GameState;
   seat: Seat;
@@ -54,11 +44,16 @@ export function SeatPanel({
   onConcede?: (seat: number, opener: HTMLElement | null) => void;
   /** Given only when this device may deal damage from this seat. */
   onDeal?: (request: DamageRequest, opener: HTMLElement | null) => void;
+  /** Some seat on the table can be given the monarch and the initiative. */
+  canMoveTokens: boolean;
+  onSend: (event: LocalEvent) => void;
 }) {
   const active = isActiveSeat(state, seat);
   const reason = seat.elimination_reason;
   const damage = damageReceived(state, seat.seat);
   const batch = useLifeBatch(canChange, (delta) => onLifeChange(seat.seat, delta));
+  const countersId = useId();
+  const [countersOpen, setCountersOpen] = useState(false);
 
   const menu: SeatMenuItem[] = [];
   if (onDeal) {
@@ -76,6 +71,19 @@ export function SeatPanel({
         ),
     });
   }
+  if (canChange) {
+    for (const { token, action } of TOKENS) {
+      if (state[token] === seat.seat) continue;
+      menu.push({
+        label: action,
+        onSelect: (opener) => {
+          // The item goes away with the change, and maybe the whole menu: keep the focus here.
+          opener?.closest<HTMLElement>('.seat-panel')?.focus();
+          onSend({ type: `${token}_set`, payload: { seat: seat.seat } });
+        },
+      });
+    }
+  }
   if (onConcede) {
     menu.push({ label: 'Concede', onSelect: (opener) => onConcede(seat.seat, opener) });
   }
@@ -83,6 +91,8 @@ export function SeatPanel({
   /** "+" and "−" (Shift for 10) add to the batch; Enter on the seat itself commits it. */
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!canChange || event.ctrlKey || event.metaKey || event.altKey) return;
+    // The "+" and "−" keys change life, not the counter or cast that has the focus.
+    if ((event.target as Element).closest('.seat-counters, .cast')) return;
     // On some layouts (German, Spanish) Shift and the "+" key report "*".
     const shiftedPlus =
       event.shiftKey &&
@@ -114,8 +124,23 @@ export function SeatPanel({
         <span className="seat-name">{seatName(seat)}</span>
         {isMine && <span className="seat-badge">You</span>}
         {active && <span className="seat-badge">Turn</span>}
-        {state.monarch === seat.seat && <Icon path={CROWN} label="Monarch" />}
-        {state.initiative === seat.seat && <Icon path={DUNGEON} label="Initiative" />}
+        {TOKENS.map(
+          ({ token }) =>
+            state[token] === seat.seat && (
+              <TokenView key={token} token={token} holder={seat.seat} movable={canMoveTokens} />
+            ),
+        )}
+        {canChange && (
+          <button
+            type="button"
+            className="counters-toggle"
+            aria-expanded={countersOpen}
+            aria-controls={countersId}
+            onClick={() => setCountersOpen(!countersOpen)}
+          >
+            Counters
+          </button>
+        )}
         {menu.length > 0 && <SeatMenu items={menu} />}
       </div>
       <LifeControls name={seatName(seat)} allowed={canChange} batch={batch}>
@@ -140,35 +165,68 @@ export function SeatPanel({
       )}
       <ul className="seat-list" aria-label="Commanders">
         {seat.commanders.map((_, i) => {
-          const text = `${commanderName(seat, i)} (tax ${(seat.commander_cast[i] ?? 0) * 2})`;
+          const name = commanderName(seat, i);
+          const casts = seat.commander_cast[i] ?? 0;
+          const cast = (delta: 1 | -1) =>
+            onSend({ type: 'commander_cast', payload: { seat: seat.seat, commander: i, delta } });
           return (
             <li key={i}>
               {onDeal ? (
                 <Draggable
                   id={`commander-${seat.seat}-${i}`}
                   data={{ type: 'commander', seat: seat.seat, commander: i }}
-                  label={`Drag commander damage from ${commanderName(seat, i)}`}
+                  label={`Drag commander damage from ${name}`}
                   className="commander-chip"
                 >
-                  {text}
+                  {name}
                 </Draggable>
               ) : (
-                text
+                <span>{name}</span>
+              )}
+              <span className="commander-tax">Tax +{casts * 2}</span>
+              {canChange && (
+                <span className="cast">
+                  <button type="button" aria-label={`Cast ${name}`} onClick={() => cast(1)}>
+                    Cast
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Undo a cast of ${name}`}
+                    aria-disabled={casts === 0}
+                    onClick={() => {
+                      if (casts > 0) cast(-1);
+                    }}
+                  >
+                    −
+                  </button>
+                </span>
               )}
             </li>
           );
         })}
       </ul>
       <ul className="seat-list" aria-label="Counters">
-        {seat.poison > 0 && <li>Poison {seat.poison}</li>}
+        {seat.poison > 0 && (
+          <li>
+            Poison {seat.poison} / {state.settings.poison_threshold}
+          </li>
+        )}
         {seat.energy > 0 && <li>Energy {seat.energy}</li>}
         {seat.experience > 0 && <li>Experience {seat.experience}</li>}
       </ul>
+      <CountersPanel
+        id={countersId}
+        seat={seat}
+        open={countersOpen && canChange}
+        allowed={canChange}
+        poisonThreshold={state.settings.poison_threshold}
+        onSend={onSend}
+      />
       {damage.length > 0 && (
         <ul className="seat-list" aria-label="Commander damage received">
           {damage.map((d) => (
             <li key={d.key}>
-              {d.from}: {d.amount}
+              {d.from}: {d.amount} / {state.settings.commander_damage_threshold}
             </li>
           ))}
         </ul>

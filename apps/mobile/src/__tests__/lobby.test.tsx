@@ -1,5 +1,5 @@
 // S-6.2.5 (mobile): the lobby, live over the game socket.
-import { FakeSocket, installFakeSocket, lobby, welcome } from './fake-socket';
+import { FakeSocket, installFakeSocket, lobby, started, welcome } from './fake-socket';
 import { json, mountApp, stubApi, unmountApp } from './app-harness';
 
 jest.mock('expo-secure-store', () =>
@@ -125,4 +125,10 @@ it('tells a removed player and offers to join another game', async () => {
   expect(app.screen.getByText("You're no longer at this table.")).toBeTruthy();
   await app.fireEvent.press(app.screen.getByRole('button', { name: 'Join another game' }));
   expect(await app.screen.findByLabelText('Game code')).toBeTruthy();
+});
+
+it('moves to the personal table when the game is running', async () => {
+  const { app } = await openLobby(started(['Ada', 'Bob']));
+  expect(app.screen.getByTestId('personal-table')).toBeTruthy();
+  expect(app.screen.getByLabelText('Ada, 40 life, active turn')).toBeTruthy();
 });

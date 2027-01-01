@@ -1,0 +1,89 @@
+import {
+  createSyncEngine,
+  type LocalEvent,
+  type Rejection,
+  type SubmitResult,
+  type SyncEngine,
+  type SyncSnapshot,
+} from '@mtg-stats/game-core';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useStore } from 'zustand';
+import { createStore } from 'zustand/vanilla';
+import { api } from '../api';
+import { env } from '../env';
+import { useSessionStore } from '../session/store';
+import { browserTransport, createEventId, gameSocketUrl } from './browser-transport';
+
+interface LiveGameData extends SyncSnapshot {
+  /** The latest server rejection, for a toast; null once dismissed. */
+  rejection: Rejection | null;
+}
+
+export interface LiveGame extends LiveGameData {
+  /** Apply an action at once and send it. */
+  submit: (event: LocalEvent) => SubmitResult;
+  dismissRejection: () => void;
+}
+
+const INITIAL: LiveGameData = {
+  status: 'connecting',
+  closeCode: null,
+  state: null,
+  confirmed: null,
+  pendingCount: 0,
+  role: null,
+  seat: null,
+  presence: [],
+  rejection: null,
+};
+
+/** The access token for the socket, refreshed with the same single-flight refresh as REST. */
+async function getToken({ refresh }: { refresh: boolean }): Promise<string | null> {
+  const current = useSessionStore.getState().accessToken;
+  if (!refresh && current) return current;
+  if (!(await api.refreshSession())) return null;
+  return useSessionStore.getState().accessToken;
+}
+
+/**
+ * The live state of one game over its socket (S-6.3.5). The server-confirmed and optimistic
+ * states come from the game-core sync engine, not from TanStack Query.
+ */
+export function useLiveGame(gameId: string): LiveGame {
+  const [store] = useState(() => createStore<LiveGameData>()(() => INITIAL));
+  const engineRef = useRef<SyncEngine | null>(null);
+
+  useEffect(() => {
+    const engine = createSyncEngine({
+      gameId,
+      transport: browserTransport(gameSocketUrl(env.apiBaseUrl, gameId)),
+      getToken,
+      createEventId,
+      setTimer: (callback, ms) => {
+        const id = window.setTimeout(callback, ms);
+        return () => window.clearTimeout(id);
+      },
+      random: Math.random,
+    });
+    store.setState(INITIAL, true);
+    const unsubscribe = engine.subscribe(() => store.setState(engine.getSnapshot()));
+    const unsubscribeReject = engine.onReject((rejection) => store.setState({ rejection }));
+    engineRef.current = engine;
+    engine.start();
+    return () => {
+      unsubscribe();
+      unsubscribeReject();
+      engine.stop();
+      engineRef.current = null;
+    };
+  }, [gameId, store]);
+
+  const data = useStore(store);
+  const submit = useCallback(
+    (event: LocalEvent): SubmitResult =>
+      engineRef.current?.submit(event) ?? { ok: false, code: 'not_ready' },
+    [],
+  );
+  const dismissRejection = useCallback(() => store.setState({ rejection: null }), [store]);
+  return { ...data, submit, dismissRejection };
+}

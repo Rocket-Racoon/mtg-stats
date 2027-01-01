@@ -23,6 +23,12 @@ interface Ranked {
   result: 'win' | 'loss' | 'draw';
 }
 
+/** The largest `round_count` of a summary: what the server's result column holds. */
+const MAX_ROUND_COUNT = 2 ** 31 - 1;
+
+/** Unicode `White_Space`, listed because `trim` and Python's `strip` differ. */
+const BLANK = /^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$/;
+
 function parseRanking(value: unknown): Ranked[] | null {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_SEATS) return null;
   const ranking: Ranked[] = [];
@@ -59,7 +65,7 @@ export const gameEnded: Handler = (state, event, seq) => {
     return fail('invalid_payload');
   }
   if (isGiven(note) && typeof note !== 'string') return fail('invalid_payload');
-  if (!isInt(rounds) || rounds < 1) return fail('invalid_payload');
+  if (!isInt(rounds) || rounds < 1 || rounds > MAX_ROUND_COUNT) return fail('invalid_payload');
   const noted = typeof note === 'string' && note !== '';
   const first = ranking.filter((r) => r.placement === 1);
   if (
@@ -76,7 +82,7 @@ export const gameEnded: Handler = (state, event, seq) => {
     first.length !== 1 ||
     first[0]!.result !== 'win' ||
     !isGiven(condition) ||
-    (condition === 'other' && !noted)
+    (condition === 'other' && (typeof note !== 'string' || BLANK.test(note)))
   ) {
     return fail('invalid_payload');
   }

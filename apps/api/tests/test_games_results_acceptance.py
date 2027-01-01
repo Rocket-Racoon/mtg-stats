@@ -70,6 +70,13 @@ async def to_ending(host: Socket, table: Table, loser: int = 2) -> None:
     await play(host, table, "player_conceded", {"seat": loser})
 
 
+async def to_ending_by_draw(host: Socket, table: Table) -> None:
+    answer = await reply(host, start_event(table, first_seat=1))
+    assert answer["type"] == "ack", answer
+    await play(host, table, "player_conceded", {"seat": 3})
+    await play(host, table, "game_end_requested", {"no_winner": True})
+
+
 async def test_host_confirms_and_the_result_is_saved_and_read_back(
     api_app: FastAPI,
     client: httpx.AsyncClient,
@@ -126,6 +133,79 @@ async def test_host_confirms_and_the_result_is_saved_and_read_back(
         assert saved.json()["seats"][1]["name"] == "Guest 0"
 
 
+async def append(session: AppSession, table: Table, type_: str, payload: dict[str, Any]) -> None:
+    """Append past the socket's permissions, which do not allow the deck events yet."""
+    result = await games_services.append_event(
+        session,
+        table.game_id,
+        {
+            **event(table, type_, payload),
+            "game_id": str(table.game_id),
+            "v": 1,
+            "on_behalf_of_seat": None,
+        },
+        actor=games_services.Actor(kind="system", player_id=None),
+    )
+    assert isinstance(result, games_services.Appended), result
+    await session.commit()
+
+
+async def test_a_full_draw_saves_shared_first_places_and_no_condition(
+    api_app: FastAPI,
+    client: httpx.AsyncClient,
+    db_session: AppSession,
+    enqueued: list[tuple[str, dict[str, Any]]],
+) -> None:
+    table, _ = await lobby(db_session, client, api_app, 2)
+    async with connect(api_app, f"/ws/games/{table.game_id}") as host:
+        await enter(host, token_of(table))
+        await to_ending_by_draw(host, table)
+        summary = (await client.get(summary_url(table), headers=table.host_headers)).json()
+        await play(host, table, "game_ended", confirmation(summary))
+
+    result = await games_services.get_game_result(db_session, table.game_id)
+    assert result is not None
+    assert (result.no_winner, result.win_condition, result.win_condition_note) == (True, "", "")
+    assert [(s.placement, s.result) for s in result.seats] == [
+        (1, "draw"),
+        (1, "draw"),
+        (3, "loss"),
+    ]
+
+
+async def test_decks_commanders_and_an_other_condition_with_its_note_are_saved(
+    api_app: FastAPI,
+    client: httpx.AsyncClient,
+    db_session: AppSession,
+    enqueued: list[tuple[str, dict[str, Any]]],
+) -> None:
+    table, _ = await lobby(db_session, client, api_app, 1)
+    deck, first, second = uuid4(), str(uuid4()), str(uuid4())
+    atraxa = [{"card_id": first, "name": "Atraxa"}]
+    partners = [{"card_id": second, "name": "Tymna"}, {"card_id": None, "name": "Thrasios"}]
+    await append(
+        db_session,
+        table,
+        "deck_assigned",
+        {"seat": 1, "deck_version_id": str(deck), "commanders": atraxa},
+    )
+    await append(db_session, table, "commanders_set", {"seat": 2, "commanders": partners})
+    async with connect(api_app, f"/ws/games/{table.game_id}") as host:
+        await enter(host, token_of(table))
+        await to_ending(host, table)
+        summary = (await client.get(summary_url(table), headers=table.host_headers)).json()
+        changes = {"win_condition": "other", "win_condition_note": "Time ran out"}
+        await play(host, table, "game_ended", confirmation(summary, **changes))
+
+    rows = await seats_of(db_session, table.game_id)
+    assert [(r.deck_version_id, r.commanders) for r in rows] == [(deck, atraxa), (None, partners)]
+    saved = await client.get(result_url(table), headers=table.host_headers)
+    body = saved.json()
+    assert (body["win_condition"], body["win_condition_note"]) == ("other", "Time ran out")
+    assert body["seats"][0]["deck_version_id"] == str(deck)
+    assert body["seats"][1]["commanders"] == partners
+
+
 async def test_only_the_host_confirms_and_an_invalid_summary_saves_nothing(
     api_app: FastAPI,
     client: httpx.AsyncClient,
@@ -145,11 +225,12 @@ async def test_only_the_host_confirms_and_an_invalid_summary_saves_nothing(
             confirmation(summary, seats=two_first),
             confirmation(summary, win_condition="other"),
             confirmation(summary, no_winner=True),
+            confirmation(summary, win_condition="combo", round_count=2**31),
         ]
         answers = [await reply(host, event(table, "game_ended", p)) for p in invalid]
 
     assert by_guest["code"] == "forbidden"
-    assert [a["code"] for a in answers] == ["invalid_payload"] * 3
+    assert [a["code"] for a in answers] == ["invalid_payload"] * 4
     assert (await game_of(db_session, table)).status == "ending"
     assert [r.result for r in await seats_of(db_session, table.game_id)] == ["", ""]
     assert enqueued == []

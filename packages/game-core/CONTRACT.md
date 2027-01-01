@@ -843,11 +843,11 @@ State change: `phase` `ending`; `no_winner`, `winner_seat`, `win_condition` and 
 
 The host confirms the reviewed results. Who may send it is the server's rule (the host, 6.3).
 
-Payload: `summary`, an object with `no_winner` (boolean), `seats` (1 to 8 objects with `seat`, `placement` and `result`, one of `win`, `loss` or `draw`), `round_count` (an integer of at least 1), `win_condition?` (a D5 code) and `win_condition_note?` (string). Unknown keys are ignored, in `summary` and in each seat.
+Payload: `summary`, an object with `no_winner` (boolean), `seats` (1 to 8 objects with `seat`, `placement` and `result`, one of `win`, `loss` or `draw`), `round_count` (an integer from 1 to 2147483647), `win_condition?` (a D5 code) and `win_condition_note?` (string). Unknown keys are ignored, in `summary` and in each seat.
 
 **Order of the checks.**
 
-1. **Payload** (`invalid_payload`): the shape above, no seat listed twice, and a consistent result. Placements are a competition ranking (1, 2, 3, 3; each is the previous one or its position). Every seat not placed 1st has result `loss`. With `no_winner` `true`: two or more seats placed 1st, each with `draw`, no `win_condition` and no note other than `""`. Otherwise: exactly one seat placed 1st, with `win`, a `win_condition`, and a non-empty note when it is `other`.
+1. **Payload** (`invalid_payload`): the shape above, no seat listed twice, and a consistent result. Placements are a competition ranking (1, 2, 3, 3; each is the previous one or its position). Every seat not placed 1st has result `loss`. With `no_winner` `true`: two or more seats placed 1st, each with `draw`, no `win_condition` and no note other than `""`. Otherwise: exactly one seat placed 1st, with `win`, a `win_condition`, and, when it is `other`, a note with at least one character outside Unicode `White_Space` (U+0009 to U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000).
 2. **Phase** (`invalid_phase`): `ending` only.
 3. A listed seat not at the table: `unknown_seat`.
 4. A seat of the table not listed: `invalid_payload`.

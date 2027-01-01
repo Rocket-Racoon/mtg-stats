@@ -696,6 +696,16 @@ def _is_competition_ranking(placements: list[int]) -> bool:
     return True
 
 
+MAX_ROUND_COUNT: Final = 2**31 - 1
+"""The largest ``round_count`` of a summary: what the result column holds (4.10)."""
+
+_BLANK: Final = frozenset(
+    "\t\n\x0b\x0c\r \x85\xa0\u1680\u2028\u2029\u202f\u205f\u3000"
+    + "".join(map(chr, range(0x2000, 0x200B)))
+)
+"""Unicode ``White_Space``, listed because ``str.strip`` and JavaScript's ``trim`` differ."""
+
+
 def _is_valid_summary(summary: Any) -> bool:
     """Section 4.10, check 1: the summary's shape and the consistency of its result."""
     if not isinstance(summary, dict):
@@ -711,7 +721,7 @@ def _is_valid_summary(summary: Any) -> bool:
         and (condition is None or (isinstance(condition, str) and condition in WIN_CONDITION_CODES))
         and (note is None or isinstance(note, str))
         and _is_int(rounds)
-        and cast(int, rounds) >= 1
+        and 1 <= cast(int, rounds) <= MAX_ROUND_COUNT
     )
     if not well_formed or ranking is None:
         return False
@@ -724,7 +734,8 @@ def _is_valid_summary(summary: Any) -> bool:
         return (
             len(first) >= 2 and all(r == "draw" for r in first) and condition is None and not note
         )
-    return first == ["win"] and condition is not None and (condition != "other" or bool(note))
+    noted = any(char not in _BLANK for char in note or "")
+    return first == ["win"] and condition is not None and (condition != "other" or noted)
 
 
 def _game_ended(state: GameState, event: EventEnvelope, seq: int) -> GameState | ReducerError:

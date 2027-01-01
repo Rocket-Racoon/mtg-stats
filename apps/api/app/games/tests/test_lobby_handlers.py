@@ -465,7 +465,7 @@ def test_turn_passed_outside_active_is_invalid_phase() -> None:
 def test_turn_passed_is_accepted_in_ending() -> None:
     state = active_game([1, 2, 3], 1, 3, turn=3).model_copy(update={"phase": "ending"})
     passed = accept(state, make_event("turn_passed"))
-    assert (passed.phase, passed.active_seat, passed.turn, passed.round) == ("ending", 1, 4, 2)
+    assert (passed.phase, passed.active_seat, passed.turn, passed.round) == ("ending", 1, 4, 1)
 
 
 def test_turn_passed_with_a_null_active_seat_does_not_raise() -> None:

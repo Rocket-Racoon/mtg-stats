@@ -968,17 +968,17 @@ describe('an eliminated source or target (seat_eliminated), and self damage', ()
     expect(seatOf(after, 2).eliminated_by).toBe(2);
   });
 
-  it('two seats left: eliminating one leaves the other, no_winner stays false and nobody is named the winner', () => {
+  it('two seats left: eliminating one makes the other the provisional winner', () => {
     const after = run(game({ count: 2 }), cd(1, 0, 2, 21));
     expect(inGame(after)).toEqual([1]);
-    expect([after.no_winner, after.winner_seat, after.phase]).toEqual([false, null, 'active']);
+    expect([after.no_winner, after.winner_seat, after.phase]).toEqual([false, 1, 'ending']);
   });
 
   it('the last seat in the game eliminating itself is a full draw (the literal rule of 4.5.2)', () => {
     const after = run(game({ count: 2 }), concede(1), cd(2, 0, 2, 21));
     expect(after.no_winner).toBe(true);
     expect(after.seats.map((s) => s.eliminated_at_seq)).toEqual([5, 6]);
-    expect(after.phase).toBe('active');
+    expect(after.phase).toBe('ending');
   });
 
   it('after a full draw every seat-naming event is seat_eliminated', () => {
@@ -1478,7 +1478,12 @@ describe('oracle: commander_damage against a function written from 4.1 and 4.6',
       target.eliminated_at_seq = p.last_seq;
       target.eliminated_round = p.round;
       target.elimination_cause = null;
-      if (standing.length === 1) p.no_winner = true;
+      const left = standing.filter((s) => s.eliminated_at_seq === null);
+      if (left.length <= 1) {
+        p.phase = 'ending';
+        p.no_winner = left.length === 0;
+        p.winner_seat = left[0]?.seat ?? null;
+      }
     }
     return p;
   }

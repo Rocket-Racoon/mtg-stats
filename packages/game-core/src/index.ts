@@ -4,6 +4,7 @@ export * from './types';
 export * from './canonical-json';
 export * from './socket-messages';
 export { initialState } from './state';
+export { drawingSeats } from './elimination';
 export { apply, reduce, replay } from './reducer';
 export type { ReplayResult } from './reducer';
 export { hasLoneSurrogate } from './unicode';

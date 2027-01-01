@@ -78,7 +78,7 @@ def _noop(state: GameState, event: EventEnvelope, seq: int) -> GameState:
 
 
 REGISTRY: Final[Mapping[str, Handler]] = {**dict.fromkeys(EVENT_TYPES, _noop), **HANDLERS}
-"""One handler per registered type (section 4); the twelve real ones are in ``handlers.py``."""
+"""One handler per registered type (section 4); the real ones are in ``handlers.py``."""
 
 
 def _reject(code: ReducerErrorCode) -> ApplyError:

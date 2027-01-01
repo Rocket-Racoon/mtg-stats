@@ -146,6 +146,7 @@ def elimination_steps() -> list[Step]:
         ("turn_passed", {}),
         ("turn_passed", {}),
         ("life_changed", {"seat": 1, "delta": -2}),
+        ("game_end_requested", {"winner_seat": 1, "win_condition": "combo"}),
         ("player_conceded", {"seat": 1}),
     ]
 

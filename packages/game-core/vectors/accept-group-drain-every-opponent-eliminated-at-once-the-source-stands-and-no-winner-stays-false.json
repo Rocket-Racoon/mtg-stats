@@ -147,7 +147,7 @@
     "state": {
       "v": 1,
       "game_id": "018f0000-0000-7000-8000-000000000001",
-      "phase": "active",
+      "phase": "ending",
       "resume_phase": null,
       "settings": {
         "starting_life": 40,
@@ -255,7 +255,7 @@
       "initiative": null,
       "commander_damage": {},
       "no_winner": false,
-      "winner_seat": null,
+      "winner_seat": 1,
       "win_condition": null,
       "win_condition_note": "",
       "started_at": "2026-11-21T12:00:00.000Z",

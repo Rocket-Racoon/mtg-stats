@@ -1060,8 +1060,17 @@ def test_criterion_4_the_hand_off_for_every_eliminating_event_and_scenario(
     assert target.eliminated_by == killer.by(source)
     assert target.eliminated_at_seq == after.last_seq
     assert target.eliminated_round == before.round
-    # Nothing else moved: not the phase, the active seat, the turn, the round, the order, the seats.
-    skipped = ("seats", "monarch", "initiative", "last_seq", "no_winner", "commander_damage")
+    # Nothing else moved (phase and winner aside): not the active seat, turn, round, order, seats.
+    skipped = (
+        "seats",
+        "monarch",
+        "initiative",
+        "last_seq",
+        "no_winner",
+        "commander_damage",
+        "phase",
+        "winner_seat",
+    )
     assert without(after, *skipped) == without(before, *skipped)
     for old in before.seats:
         if old.seat != scenario.seat:
@@ -2314,9 +2323,11 @@ def eliminate_in(p: dict[str, Any], entries: list[tuple[int, str, int | None, st
         row["elimination_cause"] = cause
         row["eliminated_at_seq"] = p["last_seq"]
         row["eliminated_round"] = p["round"]
-    if applied and len(applied) == len(standing):
-        p["no_winner"] = True
     survivors = [i for i in standing if i not in applied]
+    if applied and len(survivors) <= 1:
+        p["phase"] = "ending"
+        p["no_winner"] = not survivors
+        p["winner_seat"] = survivors[0] if survivors else None
     for key in MONARCH_KEYS:
         holder = p[key]
         if holder is None or holder not in applied:
@@ -2542,7 +2553,7 @@ class Oracle:
         walked = scan[: scan.index(n) + 1]
         self.p["active_seat"] = n
         self.p["turn"] += 1
-        if self.p["first_seat"] in walked:
+        if self.p["phase"] == "active" and self.p["first_seat"] in walked:
             self.p["round"] += 1
         return self.p
 

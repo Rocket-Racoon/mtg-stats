@@ -83,7 +83,7 @@ def test_no_winner_is_set_when_the_entries_are_every_seat_still_in_the_game() ->
     assert after.no_winner is True
     assert _seqs(after) == [20, 20, 20, 20]
     assert after.winner_seat is None
-    assert after.phase == "active"
+    assert after.phase == "ending"
 
 
 def test_earlier_eliminations_stay_losses_and_only_the_seats_still_in_count() -> None:

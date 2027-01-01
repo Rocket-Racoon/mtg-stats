@@ -75,7 +75,7 @@ describe('eliminate: the full-draw rule (criterion 7)', () => {
     expect(next.no_winner).toBe(true);
     expect(next.seats.map((s) => s.eliminated_at_seq)).toEqual([20, 20, 20, 20]);
     expect(next.winner_seat).toBe(null);
-    expect(next.phase).toBe('active');
+    expect(next.phase).toBe('ending');
   });
 
   it('counts only the seats that were still in the game: earlier eliminations stay losses', () => {

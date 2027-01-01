@@ -959,14 +959,14 @@ def test_self_damage_by_a_partner_uses_the_partner_key() -> None:
 def test_two_seats_left_eliminating_one_leaves_the_other_and_no_winner_is_false() -> None:
     after = run(game(count=2), cd(1, 0, 2, 21))
     assert in_game(after) == [1]
-    assert (after.no_winner, after.winner_seat, after.phase) == (False, None, "active")
+    assert (after.no_winner, after.winner_seat, after.phase) == (False, 1, "ending")
 
 
 def test_the_last_seat_in_the_game_eliminating_itself_is_a_full_draw() -> None:
     after = run(game(count=2), concede(1), cd(2, 0, 2, 21))
     assert after.no_winner is True
     assert [s.eliminated_at_seq for s in after.seats] == [5, 6]
-    assert after.phase == "active"
+    assert after.phase == "ending"
 
 
 def test_after_a_full_draw_every_seat_naming_event_is_seat_eliminated() -> None:
@@ -1451,8 +1451,11 @@ def oracle(before: dict[str, Any], payload: dict[str, Any]) -> str | dict[str, A
         target["eliminated_at_seq"] = p["last_seq"]
         target["eliminated_round"] = p["round"]
         target["elimination_cause"] = None
-        if len(standing) == 1:
-            p["no_winner"] = True
+        left = [x for x in standing if x["eliminated_at_seq"] is None]
+        if len(left) <= 1:
+            p["phase"] = "ending"
+            p["no_winner"] = not left
+            p["winner_seat"] = left[0]["seat"] if left else None
     return p
 
 

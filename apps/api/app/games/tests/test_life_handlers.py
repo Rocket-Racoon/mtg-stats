@@ -126,7 +126,7 @@ def test_the_last_seat_in_the_game_losing_all_life_is_a_full_draw() -> None:
     state = accept(accept(_game(3), _concede(1)), _concede(2))
     after = accept(state, _life(3, -40))
     assert after.no_winner is True
-    assert after.phase == "active"
+    assert after.phase == "ending"
 
 
 @pytest.mark.parametrize("delta", [0, 1000, -1000, 99999, -(10**30)])
@@ -261,10 +261,10 @@ def test_a_cause_that_is_not_a_d5_code_is_invalid_payload(cause: Any) -> None:
     assert reject_code(_game(), _declare(2, cause=cause)) == "invalid_payload"
 
 
-def test_a_declared_elimination_sets_no_winner_fields_and_does_not_read_life() -> None:
+def test_a_declared_elimination_copies_no_condition_and_does_not_read_life() -> None:
     state = _with_life(_game(2), 1, 12)
     after = accept(state, _declare(1, cause="combo"))
-    assert (after.winner_seat, after.win_condition, after.no_winner) == (None, None, False)
+    assert (after.winner_seat, after.win_condition, after.no_winner) == (2, None, False)
     assert _seat(after, 1).life == 12
 
 
@@ -352,10 +352,10 @@ def test_ending_gives_the_same_result_as_active() -> None:
     )
 
 
-def test_a_full_draw_does_not_move_the_phase() -> None:
+def test_a_full_draw_moves_to_ending_with_no_winner() -> None:
     final = accept(accept(_game(2), _concede(1)), _concede(2))
     assert (final.phase, final.no_winner, final.winner_seat, final.win_condition) == (
-        "active",
+        "ending",
         True,
         None,
         None,

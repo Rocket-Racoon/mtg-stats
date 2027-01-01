@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { trackPending } from './pending-batches';
 
 const HOLD_MS = 500;
 const REPEAT_MS = 600;
@@ -14,11 +15,33 @@ const HOLD_STEP = 10;
 
 const signed = (delta: number) => (delta > 0 ? `+${delta}` : `−${-delta}`);
 
-/** One seat's pending life change, from its buttons and keys (S-6.4.3). */
-export function useLifeBatch(allowed: boolean, commit: (delta: number) => void) {
+/**
+ * One pending change, from its buttons and keys (S-6.4.3): a seat's life, or a counter (S-6.4.5),
+ * which gives its `value` so that a batch never takes it below 0.
+ */
+export function useLifeBatch(
+  allowed: boolean,
+  commit: (delta: number) => void,
+  value = Number.POSITIVE_INFINITY,
+) {
+  // The latest value, for the callbacks that are created once.
+  const [latest] = useState(() => {
+    let current = value;
+    return {
+      get: () => current,
+      set: (next: number) => {
+        current = next;
+      },
+    };
+  });
+  useLayoutEffect(() => latest.set(value), [latest, value]);
   const [batcher] = useState(() =>
     createDeltaBatcher({
-      commit,
+      // The value may have dropped since the taps, through another device.
+      commit: (delta) => {
+        const kept = Math.max(delta, -latest.get());
+        if (kept !== 0) commit(kept);
+      },
       setTimer: (callback, ms) => {
         const id = window.setTimeout(callback, ms);
         return () => window.clearTimeout(id);
@@ -32,6 +55,8 @@ export function useLifeBatch(allowed: boolean, commit: (delta: number) => void) 
   const held = useRef(false);
 
   const [actions] = useState(() => {
+    const add = (amount: number) =>
+      batcher.add(Math.max(amount, -latest.get() - batcher.getDelta()));
     const stopTimers = () => {
       window.clearTimeout(holdTimer.current);
       window.clearInterval(repeatTimer.current);
@@ -45,7 +70,7 @@ export function useLifeBatch(allowed: boolean, commit: (delta: number) => void) 
       batcher.cancel();
     };
     return {
-      add: (amount: number) => batcher.add(amount),
+      add,
       flush: () => batcher.flush(),
       leave() {
         stopTimers();
@@ -59,16 +84,13 @@ export function useLifeBatch(allowed: boolean, commit: (delta: number) => void) 
         batcher.hold();
         holdTimer.current = window.setTimeout(() => {
           held.current = true;
-          batcher.add(direction * HOLD_STEP);
-          repeatTimer.current = window.setInterval(
-            () => batcher.add(direction * HOLD_STEP),
-            REPEAT_MS,
-          );
+          add(direction * HOLD_STEP);
+          repeatTimer.current = window.setInterval(() => add(direction * HOLD_STEP), REPEAT_MS);
         }, HOLD_MS);
       },
       /** A click from a pointer (`detail` > 0) or from Enter or Space on the button. */
       click(direction: 1 | -1, detail: number) {
-        if (detail === 0 || !held.current) batcher.add(direction);
+        if (detail === 0 || !held.current) add(direction);
         held.current = false;
       },
     };
@@ -80,6 +102,12 @@ export function useLifeBatch(allowed: boolean, commit: (delta: number) => void) 
   // Leaving the table sends what is pending. A layout cleanup runs before the passive one in
   // `useLiveGame` that stops the sync engine.
   useLayoutEffect(() => actions.leave, [actions]);
+
+  // So that "Undo" can discard it (S-6.6.3).
+  useLayoutEffect(
+    () => (delta === 0 ? undefined : trackPending(actions.cancel)),
+    [delta === 0, actions], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   useEffect(() => {
     if (delta === 0) return;
@@ -95,14 +123,16 @@ export function useLifeBatch(allowed: boolean, commit: (delta: number) => void) 
 
 export type LifeBatch = ReturnType<typeof useLifeBatch>;
 
-/** The life total between its "−" and "+" buttons, with the pending change beside it. */
+/** A life total or counter between its "−" and "+" buttons, with the pending change above. */
 export function LifeControls({
   name,
+  noun = 'life',
   allowed,
   batch,
   children,
 }: {
   name: string;
+  noun?: string;
   allowed: boolean;
   batch: LifeBatch;
   children: ReactNode;
@@ -111,7 +141,7 @@ export function LifeControls({
     <button
       type="button"
       className="life-button"
-      aria-label={direction > 0 ? `Add 1 life to ${name}` : `Remove 1 life from ${name}`}
+      aria-label={direction > 0 ? `Add 1 ${noun} to ${name}` : `Remove 1 ${noun} from ${name}`}
       disabled={!allowed}
       onPointerDown={(e) => {
         if (e.button <= 0) batch.press(direction);
@@ -137,7 +167,7 @@ export function LifeControls({
             {signed(batch.delta)}
             <button
               type="button"
-              aria-label={`Discard ${signed(batch.delta)} life for ${name}`}
+              aria-label={`Discard ${signed(batch.delta)} ${noun} for ${name}`}
               onClick={batch.cancel}
             >
               ×

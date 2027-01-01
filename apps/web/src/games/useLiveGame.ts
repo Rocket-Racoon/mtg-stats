@@ -30,6 +30,7 @@ const INITIAL: LiveGameData = {
   closeCode: null,
   state: null,
   confirmed: null,
+  history: [],
   pendingCount: 0,
   role: null,
   seat: null,
@@ -75,6 +76,8 @@ export function useLiveGame(gameId: string, guestToken?: string): LiveGame {
     const unsubscribeReject = engine.onReject((rejection) => store.setState({ rejection }));
     engineRef.current = engine;
     engine.start();
+    // Undo and the recent actions need the events from before this client joined (S-6.6.3).
+    engine.loadHistory();
     // Don't sit out the backoff once the network is back (S-6.3.6).
     const online = () => engine.reconnect();
     const offline = () => engine.connectionLost();

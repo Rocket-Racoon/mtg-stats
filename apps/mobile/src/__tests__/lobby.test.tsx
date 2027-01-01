@@ -147,3 +147,26 @@ it('sends one life_changed for my seat and shows it at once', async () => {
   });
   expect(app.screen.getByText('37')).toBeTruthy();
 });
+
+it('keeps a returning guest on the join form after their dead game, not on sign-in', async () => {
+  stubApi();
+  const app = await mountApp('/join/ABC234', (store) => {
+    void store.setItemAsync(
+      'mtgstats.guestSeats',
+      JSON.stringify({
+        ABC234: { gameId: 'g1', token: 'guest-token', expiresAt: '2099-01-01T00:00:00Z' }, // secrets-check: allow
+      }),
+    );
+  });
+  await app.screen.findByTestId('game-screen');
+  await app.lib.act(async () => {
+    FakeSocket.instances[0]!.open();
+  });
+  await app.lib.act(async () => {
+    FakeSocket.instances[0]!.onclose?.({ code: 4404 });
+  });
+  await app.fireEvent.press(app.screen.getByRole('button', { name: 'Join another game' }));
+  expect(await app.screen.findByLabelText('Game code')).toBeTruthy();
+  expect(app.screen.getByLabelText('Display name')).toBeTruthy();
+  expect(app.screen).toHavePathname('/join/ABC234');
+});

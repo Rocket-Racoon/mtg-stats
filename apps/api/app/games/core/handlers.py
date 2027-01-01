@@ -1,7 +1,7 @@
 """The lobby, seat and turn handlers (S-6.1.6, CONTRACT.md 4.4), the life ones (S-6.1.3, 4.5),
 commander damage (S-6.1.4, 4.6) and poison, counters, commander cast, monarch and initiative
-(S-6.1.5, 4.7), group drain (S-6.1.7, 4.8) the host's end request (S-6.7.1, 4.9)
-and the confirmed results (S-6.7.3, 4.10).
+(S-6.1.5, 4.7), drain (S-6.4.4, 4.11), group drain (S-6.1.7, 4.8), the host's end request
+(S-6.7.1, 4.9) and the confirmed results (S-6.7.3, 4.10).
 
 Pure: no clock, randomness or I/O. A handler runs after steps 1 to 7 of section 6.2 and returns
 the first failure in this order (4.4.1, 4.5.1): payload shape, phase, seat references, then its own
@@ -568,6 +568,45 @@ def _initiative_set(state: GameState, event: EventEnvelope, seq: int) -> GameSta
     return _holder_set(state, event, seq, "initiative")
 
 
+def _drain(state: GameState, event: EventEnvelope, seq: int) -> GameState | ReducerError:
+    """Section 4.11: ``target_seat`` loses ``amount`` and ``source_seat`` gains it.
+
+    Check order: payload shape (the two seats differ), phase, ``unknown_seat``,
+    ``seat_eliminated`` (either seat), ``amount`` (1 to 999), then the two lives. A target that
+    reaches 0 or less is eliminated with reason ``life`` by the source.
+    """
+    payload = event.payload
+    source: Any = payload.get("source_seat")
+    target: Any = payload.get("target_seat")
+    amount: Any = payload.get("amount")
+    if not (_is_seat_id(source) and _is_seat_id(target) and source != target and _is_int(amount)):
+        return _reject("invalid_payload")
+    if not _is_running(state):
+        return _reject("invalid_phase")
+    present = _seat_ids(state)
+    if source not in present or target not in present:
+        return _reject("unknown_seat")
+    if _eliminated(source, state) or _eliminated(target, state):
+        return _reject("seat_eliminated")
+    if not 1 <= amount <= MAX_LIFE_DELTA:
+        return _reject("invalid_amount")
+    source_life: Any = _seat_of(state, source).life
+    target_life: Any = _seat_of(state, target).life
+    if not _is_int(target_life) or target_life - amount < -MAX_SAFE_INTEGER:
+        return _reject("invalid_amount")
+    if not _is_int(source_life) or source_life + amount > MAX_SAFE_INTEGER:
+        return _reject("invalid_amount")
+    changes = {source: source_life + amount, target: target_life - amount}
+    seats = [
+        seat.model_copy(update={"life": changes[seat.seat]}) if seat.seat in changes else seat
+        for seat in state.seats
+    ]
+    changed = state.model_copy(update={"seats": seats})
+    if changes[target] <= 0:
+        changed = eliminate(changed, seq, [Elimination(target, "life", source, None)])
+    return changed.model_copy(update={"last_seq": seq})
+
+
 def _group_drain(state: GameState, event: EventEnvelope, seq: int) -> GameState | ReducerError:
     """Section 4.8: every opponent still in the game loses ``amount``; the source may gain it all.
 
@@ -795,6 +834,7 @@ HANDLERS: Final[Mapping[str, Handler]] = {
     "commander_cast": _commander_cast,
     "monarch_set": _monarch_set,
     "initiative_set": _initiative_set,
+    "drain": _drain,
     "group_drain": _group_drain,
     "game_end_requested": _game_end_requested,
     "game_ended": _game_ended,

@@ -1088,3 +1088,20 @@ async def test_non_string_value_for_a_string_key_is_422_invalid_cursor(
     response = await client.get("/api/v1/test-gadgets", params={"sort": "mixed", "cursor": cursor})
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "invalid_cursor"
+
+
+async def test_a_nullable_key_marked_null_excluded_pages_the_rows_the_select_keeps(
+    paged: AppSession,
+) -> None:
+    for nickname in ("b", None, "c", "a"):
+        await create(paged, GadgetFactory, nickname=nickname)
+    sort = Sort(
+        (SortKey(Gadget.nickname, descending=True, null_excluded=True), SortKey(Gadget.id, True))
+    )
+    stmt = select(Gadget).where(Gadget.nickname.is_not(None))
+
+    first, cursor = await paginate(paged, stmt, sort, PageParams(cursor=None, limit=2))
+    rest, last = await paginate(paged, stmt, sort, PageParams(cursor=cursor, limit=2))
+
+    assert [g.nickname for g in [*first, *rest]] == ["c", "b", "a"]
+    assert last is None

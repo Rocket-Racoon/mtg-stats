@@ -5,6 +5,7 @@
 messages are described in ``app.games.socket_schemas``.
 """
 
+import unicodedata
 from datetime import date
 from typing import Annotated
 from uuid import UUID
@@ -115,6 +116,13 @@ def _time_zone(name: str) -> str:
     return name
 
 
+def _no_control_characters(value: str | None) -> str | None:
+    # Postgres JSONB cannot hold NUL, so it must never reach the query.
+    if value is not None and any(unicodedata.category(c) in ("Cc", "Cs") for c in value):
+        raise ValueError("control characters are not allowed")
+    return value
+
+
 @join_router.get("/history", summary="The playgroup's past games, newest first")
 async def game_history(
     *,
@@ -126,7 +134,9 @@ async def game_history(
     player_id: UUID | None = None,
     deck_id: UUID | None = None,
     commander: Annotated[
-        str | None, Query(min_length=1, max_length=64, description="A commander's `card_id`.")
+        str | None,
+        AfterValidator(_no_control_characters),
+        Query(min_length=1, max_length=64, description="A commander's `card_id`."),
     ] = None,
     date_from: Annotated[date | None, Query(ge=_FIRST_DATE, le=_LAST_DATE)] = None,
     date_to: Annotated[date | None, Query(ge=_FIRST_DATE, le=_LAST_DATE)] = None,

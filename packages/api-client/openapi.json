@@ -3232,8 +3232,6 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 64,
-                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -3241,6 +3239,8 @@
                 }
               ],
               "description": "A commander's `card_id`.",
+              "maxLength": 64,
+              "minLength": 1,
               "title": "Commander"
             }
           },

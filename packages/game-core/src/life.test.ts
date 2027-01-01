@@ -275,10 +275,10 @@ describe('phases', () => {
     );
   });
 
-  it('does not move the phase when every seat is eliminated', () => {
+  it('moves to ending with no winner when every seat is eliminated', () => {
     const next = after(after(activeGame(2), concede(1)), concede(2));
     expect([next.phase, next.no_winner, next.winner_seat, next.win_condition]).toEqual([
-      'active',
+      'ending',
       true,
       null,
       null,

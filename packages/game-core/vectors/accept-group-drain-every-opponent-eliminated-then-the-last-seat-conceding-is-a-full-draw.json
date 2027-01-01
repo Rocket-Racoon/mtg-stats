@@ -160,7 +160,7 @@
     "state": {
       "v": 1,
       "game_id": "018f0000-0000-7000-8000-000000000001",
-      "phase": "active",
+      "phase": "ending",
       "resume_phase": null,
       "settings": {
         "starting_life": 40,

@@ -202,7 +202,7 @@ describe('criterion 2: seat_moved as a mid-game correction', () => {
         seen.push(s.active_seat as number);
       }
       expect(seen).toEqual([2, 1, 4, 3]);
-      expect([s.phase, s.turn, s.round]).toEqual(['ending', 5, 2]);
+      expect([s.phase, s.turn, s.round]).toEqual(['ending', 5, 1]);
     });
   });
 
@@ -485,17 +485,15 @@ describe('criterion 6: turn_passed skips eliminated seats (hand-built states)', 
         (_row, order, first, dead, active, next, [turn, round], [turnAfter, roundAfter]) => {
           const before = inPhase(game(order, first, dead, active, turn, round), phase);
           const after = pass(before);
-          expect([after.active_seat, after.turn, after.round]).toEqual([
-            next,
-            turnAfter,
-            roundAfter,
-          ]);
+          // S-6.7.1: no round is counted in ending.
+          const counted = phase === 'ending' ? round : roundAfter;
+          expect([after.active_seat, after.turn, after.round]).toEqual([next, turnAfter, counted]);
           // nothing else moves
           expect(after).toEqual({
             ...before,
             active_seat: next,
             turn: turnAfter,
-            round: roundAfter,
+            round: counted,
             last_seq: before.last_seq + 1,
           });
         },
@@ -1135,8 +1133,8 @@ describe('vector coverage of the nine handlers (8.4.1)', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('the types that are still no-ops are the 9 without a handler', () => {
-    expect(NO_OP_TYPES).toHaveLength(9);
+  it('the types that are still no-ops are the 8 without a handler', () => {
+    expect(NO_OP_TYPES).toHaveLength(8);
     expect(S_6_1_6_TYPES).toHaveLength(9);
   });
 });

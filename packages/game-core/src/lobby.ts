@@ -218,6 +218,7 @@ export const turnPassed: Handler = (state, _event, seq) => {
   return done(state, seq, {
     active_seat: next,
     turn: state.turn + 1,
-    round: firstWalked ? state.round + 1 : state.round,
+    // The game is over in `ending`: the turn count for results is frozen (4.4.10).
+    round: firstWalked && state.phase === 'active' ? state.round + 1 : state.round,
   });
 };

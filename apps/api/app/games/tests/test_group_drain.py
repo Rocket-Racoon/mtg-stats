@@ -142,8 +142,8 @@ def test_criterion_3_seats_2_and_3_at_2_life_are_eliminated_by_seat_1_at_the_sam
     assert _seat(after, 1).life == 46
     assert _in_game(after) == [1]
     assert after.no_winner is False
-    assert after.winner_seat is None
-    assert after.phase == "active"
+    assert after.winner_seat == 1
+    assert after.phase == "ending"
 
 
 def test_criterion_4_amounts_outside_1_to_999_and_an_eliminated_source() -> None:
@@ -231,7 +231,7 @@ def test_the_checks_run_in_the_order_of_the_contract() -> None:
 def test_the_numbered_codes_of_section_4_8_are_the_ones_tested_here_in_order() -> None:
     text = contract_text()
     start = text.index("### 4.8 ")
-    end = text.index("\n## ", start)
+    end = text.index("\n### 4.9 ", start)
     codes: list[str] = []
     for line in text[start:end].split("\n"):
         if not re.match(r"^\d\. \*\*", line):
@@ -314,7 +314,7 @@ def test_the_entries_share_one_seq_and_round_and_the_source_is_never_eliminated(
     assert _seat(after, 5).life == 40 + 7 * 999
     assert _seat(after, 5).eliminated_at_seq is None
     assert after.no_winner is False
-    assert after.winner_seat is None
+    assert after.winner_seat == 5
 
 
 def test_commander_damage_poison_counters_and_the_turn_are_untouched() -> None:
@@ -432,8 +432,8 @@ def test_row_2_every_opponent_out_the_only_survivor_takes_both() -> None:
     assert after.active_seat == 1
     assert _in_game(after) == [4]
     assert after.no_winner is False
-    assert after.winner_seat is None
-    assert after.phase == "active"
+    assert after.winner_seat == 4
+    assert after.phase == "ending"
 
 
 def test_row_3_an_active_opponent_that_survives_takes_both() -> None:
@@ -565,7 +565,9 @@ def test_the_oracle_matches_1500_random_tables() -> None:
                 assert seat.eliminated_at_seq is None
         assert _crowns(after) == (holder(before.monarch), holder(before.initiative))
         assert after.no_winner is False
-        assert after.winner_seat is None
-        assert after.phase == "active"
+        standing = [s.seat for s in after.seats if s.eliminated_at_seq is None]
+        assert (after.phase, after.winner_seat) == (
+            ("ending", standing[0]) if len(standing) == 1 else ("active", None)
+        )
         assert after.order == before.order
         assert after.active_seat == before.active_seat

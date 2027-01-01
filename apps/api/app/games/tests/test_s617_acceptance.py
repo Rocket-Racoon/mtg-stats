@@ -17,7 +17,7 @@ Where the criteria and the contract differ in words (the contract wins, 4.1 and 
   A value that is not an integer at all (a fraction, a string, a boolean, ``null``, absent, ``NaN``,
   an integer beyond 2^53 - 1) is ``invalid_payload``, as for the S-6.1.3 to S-6.1.5 handlers.
 - Criterion 3 says that if only seat 1 is left, seat 1 is the provisional winner (S-6.7.1). The
-  provisional winner is S-6.7.1's: 4.8 leaves ``winner_seat``, ``win_condition`` and ``phase``
+  provisional winner is S-6.7.1's: 4.5.2 sets ``winner_seat``, ``win_condition`` and ``phase``
   alone. What the reducer owes this story is that seat 1 is the only seat in the game,
   ``no_winner`` is ``False`` and ``winner_seat`` is ``None``.
 """
@@ -581,13 +581,10 @@ def test_criterion_3_seat_4_already_eliminated_seat_1_is_alone_at_46_with_gain()
     assert seat_of(after, 4).eliminated_at_seq == before.last_seq - 2
     assert eliminated_at(after, after.last_seq) == [2, 3]
     assert after.no_winner is False
-    assert after.winner_seat is None
+    assert after.winner_seat == 1
 
 
-# Criterion 3 says that if only seat 1 is left, seat 1 is the provisional winner (S-6.7.1). The
-# provisional winner is S-6.7.1's job (CONTRACT.md 4.8, 4.5.2): the reducer leaves winner_seat,
-# win_condition and phase alone, so this checks that seat 1 is the only seat in the game, that
-# nothing is a draw and that nothing the later story reads has been moved.
+# Criterion 3: the only seat left is the provisional winner (S-6.7.1, CONTRACT.md 4.5.2).
 def test_criterion_3_a_3_seat_game_both_opponents_out_at_once_leave_seat_1_alone() -> None:
     before = run(game(count=3), lc(2, -38), lc(3, -38))
     after = run(before, gd(1, 3, True))
@@ -596,7 +593,7 @@ def test_criterion_3_a_3_seat_game_both_opponents_out_at_once_leave_seat_1_alone
     seat = seat_of(after, 1)
     assert (seat.life, seat.eliminated_at_seq) == (46, None)
     assert after.no_winner is False
-    assert (after.winner_seat, after.win_condition, after.phase) == (None, None, "active")
+    assert (after.winner_seat, after.win_condition, after.phase) == (1, None, "ending")
     assert (after.active_seat, after.turn, after.round) == (1, 1, 1)
 
 
@@ -611,7 +608,7 @@ def test_criterion_3_every_opponent_at_2_1_and_3_life_is_out_at_once_the_source_
     seat_1 = seat_of(after, 1)
     assert (seat_1.life, seat_1.eliminated_at_seq) == (49, None)
     assert after.no_winner is False
-    assert after.winner_seat is None
+    assert after.winner_seat == 1
 
 
 def test_criterion_3_0_or_less_eliminates_3_life_at_amount_3_is_out_4_life_is_not() -> None:
@@ -1058,10 +1055,10 @@ def test_turn_seat_2_drains_the_first_seat_and_seat_3_the_round_follows_the_firs
     assert after_passes(drained, 3) == [(2, 1, 2), (3, 1, 4), (4, 2, 2)]
 
 
-def test_turn_every_opponent_eliminated_the_one_seat_left_makes_every_pass_a_round() -> None:
+def test_turn_every_opponent_eliminated_the_one_seat_left_counts_no_round_in_ending() -> None:
     before = run(game(), lc(2, -38), lc(3, -38), lc(4, -38))
     drained = run(before, gd(1, 3, True))
-    assert after_passes(drained, 2) == [(2, 2, 1), (3, 3, 1)]
+    assert after_passes(drained, 2) == [(2, 1, 1), (3, 1, 1)]
 
 
 def test_turn_the_active_seat_is_an_eliminated_opponent_the_source_alone_is_next() -> None:
@@ -1069,8 +1066,8 @@ def test_turn_the_active_seat_is_an_eliminated_opponent_the_source_alone_is_next
     drained = run(before, gd(4, 3, True))
     assert in_game(drained) == [4]
     assert drained.active_seat == 2
-    # 2 -> 4 walks 3, 4 (seat 1 is not walked); 4 -> 4 walks every position, so the round goes up.
-    assert after_passes(drained, 2) == [(3, 1, 4), (4, 2, 4)]
+    # 2 -> 4 walks 3, 4 (seat 1 is not walked); 4 -> 4 walks all, but ending counts no round.
+    assert after_passes(drained, 2) == [(3, 1, 4), (4, 1, 4)]
 
 
 def test_turn_first_seat_3_seats_4_and_1_drained_out_the_walk_and_rounds_follow_the_contract() -> (
@@ -1206,7 +1203,7 @@ def check_row_4() -> None:
     is_out(s, 3)
     assert eliminated_at(s, s.last_seq) == [2, 3]
     assert seat_of(s, 4).eliminated_at_seq == before.last_seq - 2
-    assert (s.no_winner, s.winner_seat) == (False, None)
+    assert (s.no_winner, s.winner_seat) == (False, 1)
 
 
 def check_row_5() -> None:
@@ -1220,7 +1217,7 @@ def check_row_6() -> None:
     s = run(game(), lc(2, -38), lc(3, -39), lc(4, -37), gd(1, 3, True))
     assert lives(s) == [49, -1, -2, 0]
     assert eliminated_at(s, s.last_seq) == [2, 3, 4]
-    assert (s.no_winner, s.winner_seat, s.phase) == (False, None, "active")
+    assert (s.no_winner, s.winner_seat, s.phase) == (False, 1, "ending")
 
 
 def check_row_7() -> None:
@@ -1740,9 +1737,11 @@ def eliminate_in(p: dict[str, Any], entries: list[tuple[int, str, int | None, st
         row["elimination_cause"] = cause
         row["eliminated_at_seq"] = p["last_seq"]
         row["eliminated_round"] = p["round"]
-    if applied and len(applied) == len(standing):
-        p["no_winner"] = True
     survivors = [i for i in standing if i not in applied]
+    if applied and len(survivors) <= 1:
+        p["phase"] = "ending"
+        p["no_winner"] = not survivors
+        p["winner_seat"] = survivors[0] if survivors else None
     for key in MONARCH_KEYS:
         holder = p[key]
         if holder is None or holder not in applied:
@@ -1936,7 +1935,7 @@ class Oracle:
         walked = scan[: scan.index(n) + 1]
         self.p["active_seat"] = n
         self.p["turn"] += 1
-        if self.p["first_seat"] in walked:
+        if self.p["phase"] == "active" and self.p["first_seat"] in walked:
             self.p["round"] += 1
         return self.p
 
@@ -2665,7 +2664,10 @@ def test_vectors_criterion_3_seats_2_and_3_at_2_life_are_out_together_at_the_eve
         assert seat["eliminated_by"] == 1
         assert seat["eliminated_at_seq"] == final["last_seq"]
     assert final["no_winner"] is False
-    assert final["winner_seat"] is None
+    alone = [s["seat"] for s in final["seats"] if s["eliminated_at_seq"] is None]
+    assert (final["phase"], final["winner_seat"]) == (
+        ("ending", alone[0]) if len(alone) == 1 else ("active", None)
+    )
 
 
 def test_vectors_the_kinds_of_task_t_6_1_7_3_each_have_a_vector() -> None:

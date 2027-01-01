@@ -1,6 +1,6 @@
 """The lobby, seat and turn handlers (S-6.1.6, CONTRACT.md 4.4), the life ones (S-6.1.3, 4.5),
 commander damage (S-6.1.4, 4.6) and poison, counters, commander cast, monarch and initiative
-(S-6.1.5, 4.7) and group drain (S-6.1.7, 4.8).
+(S-6.1.5, 4.7), group drain (S-6.1.7, 4.8) and the host's end request (S-6.7.1, 4.9).
 
 Pure: no clock, randomness or I/O. A handler runs after steps 1 to 7 of section 6.2 and returns
 the first failure in this order (4.4.1, 4.5.1): payload shape, phase, seat references, then its own
@@ -298,7 +298,8 @@ def _turn_passed(state: GameState, event: EventEnvelope, seq: int) -> GameState 
         update={
             "active_seat": next_seat,
             "turn": state.turn + 1,
-            "round": state.round + (1 if rises else 0),
+            # The game is over in ``ending``: the turn count for results is frozen (4.4.10).
+            "round": state.round + (1 if rises and state.phase == "active" else 0),
             "last_seq": seq,
         }
     )
@@ -621,6 +622,49 @@ def _group_drain(state: GameState, event: EventEnvelope, seq: int) -> GameState 
     return changed.model_copy(update={"last_seq": seq})
 
 
+def _game_end_requested(
+    state: GameState, event: EventEnvelope, seq: int
+) -> GameState | ReducerError:
+    """Section 4.9: the host ends the game with a winner and a D5 condition, or as a draw."""
+    payload = event.payload
+    draw: Any = payload.get("no_winner")
+    winner: Any = payload.get("winner_seat")
+    condition: Any = payload.get("win_condition")
+    note: Any = payload.get("win_condition_note")
+    if draw is not None and not isinstance(draw, bool):
+        return _reject("invalid_payload")
+    if winner is not None and not _is_seat_id(winner):
+        return _reject("invalid_payload")
+    if condition is not None and not (
+        isinstance(condition, str) and condition in WIN_CONDITION_CODES
+    ):
+        return _reject("invalid_payload")
+    if note is not None and not isinstance(note, str):
+        return _reject("invalid_payload")
+    if draw:
+        if winner is not None or condition is not None or note:
+            return _reject("invalid_payload")
+    elif winner is None or condition is None or (condition == "other" and not note):
+        return _reject("invalid_payload")
+    if not _is_running(state):
+        return _reject("invalid_phase")
+    if winner is not None:
+        if winner not in _seat_ids(state):
+            return _reject("unknown_seat")
+        if _eliminated(winner, state):
+            return _reject("seat_eliminated")
+    return state.model_copy(
+        update={
+            "phase": "ending",
+            "no_winner": bool(draw),
+            "winner_seat": winner,
+            "win_condition": condition,
+            "win_condition_note": note or "",
+            "last_seq": seq,
+        }
+    )
+
+
 def _event_reverted(state: GameState, event: EventEnvelope, seq: int) -> ReducerError:
     """A revert has no effect without the log, so ``apply`` alone always rejects it (6.5).
 
@@ -651,5 +695,6 @@ HANDLERS: Final[Mapping[str, Handler]] = {
     "monarch_set": _monarch_set,
     "initiative_set": _initiative_set,
     "group_drain": _group_drain,
+    "game_end_requested": _game_end_requested,
 }
-"""The nineteen handlers of sections 4.4 to 4.8, by event type."""
+"""The handlers of sections 4.4 to 4.9 and 6.5, by event type."""

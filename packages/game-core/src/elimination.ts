@@ -36,15 +36,50 @@ function handOff(after: GameState, holder: number | null, applied: ReadonlySet<n
 }
 
 /**
- * Eliminate the given seats at `seq`, all at once, apply the full-draw rule and hand off the
+ * Step 3 of 4.5.2: the provisional result after `applied` left `survivors` standing. With one seat
+ * or none left the game is `ending`: the survivor is the provisional winner, or `no_winner` is set.
+ * A result that already names the survivor is kept. With two or more left, only a requested winner
+ * who is now out is withdrawn.
+ */
+function result(
+  state: GameState,
+  applied: ReadonlySet<number>,
+  survivors: readonly number[],
+): Partial<GameState> {
+  const cleared = { win_condition: null, win_condition_note: '' };
+  if (survivors.length > 1) {
+    return state.winner_seat !== null && applied.has(state.winner_seat)
+      ? { winner_seat: null, ...cleared }
+      : {};
+  }
+  const survivor = survivors[0] ?? null;
+  const ending: Partial<GameState> = { phase: 'ending', no_winner: survivor === null };
+  if (survivor !== null && state.winner_seat === survivor) return ending;
+  return { ...ending, winner_seat: survivor, ...cleared };
+}
+
+/**
+ * The seats that share a draw (4.9), ascending; `[]` unless `no_winner`: the seats still standing,
+ * or, when none is, the seats eliminated by the latest event.
+ */
+export function drawingSeats(state: GameState): number[] {
+  if (!state.no_winner) return [];
+  const standing = state.seats.filter((s) => s.eliminated_at_seq === null);
+  if (standing.length > 0) return standing.map((s) => s.seat);
+  const last = Math.max(...state.seats.map((s) => s.eliminated_at_seq ?? 0));
+  return state.seats.filter((s) => s.eliminated_at_seq === last).map((s) => s.seat);
+}
+
+/**
+ * Eliminate the given seats at `seq`, all at once, set the provisional result and hand off the
  * monarch and the initiative.
  *
  * - Entries naming a seat that is not at the table or is already eliminated are skipped, and a seat
  *   named twice takes its first entry. The callers check those cases first (`seat_eliminated`).
  * - Every applied seat gets the same `eliminated_at_seq` (`seq`) and `eliminated_round` (the state's
  *   `round`), plus its own reason, eliminator and cause.
- * - When the applied entries are every seat that was still in the game, `no_winner` becomes `true`.
- *   Otherwise `no_winner` is left as it is; nothing here sets it back to `false`.
+ * - The provisional result follows who is left: `phase` becomes `ending` with one seat or none
+ *   standing, and `no_winner` is `true` when none is.
  * - After that, a monarch or initiative holder among the applied seats passes to the active seat if
  *   it still stands, else to the next seat in turn order, else to `null` (nobody stands).
  *
@@ -75,9 +110,9 @@ export function eliminate(
       elimination_cause: entry.cause,
     };
   });
-  const fullDraw = applied.size === standing.size;
-  const after: GameState = { ...state, seats, no_winner: fullDraw ? true : state.no_winner };
   const seatsOut: ReadonlySet<number> = new Set(applied.keys());
+  const survivors = [...standing].filter((seat) => !seatsOut.has(seat));
+  const after: GameState = { ...state, seats, ...result(state, seatsOut, survivors) };
   return {
     ...after,
     monarch: handOff(after, state.monarch, seatsOut),

@@ -46,7 +46,7 @@ NO_OP_TYPES: tuple[str, ...] = tuple(
     and t not in S_6_1_4_TYPES
     and t not in S_6_1_5_TYPES
     and t not in S_6_1_7_TYPES
-    and t != "event_reverted"  # S-6.6.1
+    and t not in ("event_reverted", "game_end_requested")  # S-6.6.1, S-6.7.1
 )
 
 DEFAULT_SETTINGS = Settings(

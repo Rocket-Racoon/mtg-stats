@@ -83,8 +83,8 @@ describe('the five criteria, with hand-derived numbers', () => {
     expect(seatOf(after, 1).life).toBe(46);
     expect(inGame(after)).toEqual([1]);
     expect(after.no_winner).toBe(false);
-    expect(after.winner_seat).toBeNull();
-    expect(after.phase).toBe('active');
+    expect(after.winner_seat).toBe(1);
+    expect(after.phase).toBe('ending');
   });
 
   it('criterion 4: amounts outside 1 to 999 and an eliminated source', () => {
@@ -166,7 +166,7 @@ describe('check order (4.8)', () => {
   it('the numbered codes of 4.8 are the ones tested here, in order', () => {
     const lines = contract.split('\n');
     const start = lines.findIndex((l) => l.startsWith('### 4.8 '));
-    const end = lines.findIndex((l, i) => i > start && l.startsWith('## '));
+    const end = lines.findIndex((l, i) => i > start && /^###? /.test(l));
     const codes: string[] = [];
     for (const l of lines.slice(start, end)) {
       if (!/^\d\. \*\*/.test(l)) continue;
@@ -246,7 +246,7 @@ describe('who is drained and the total', () => {
     );
     expect(seatOf(after, 5)).toMatchObject({ life: 40 + 7 * 999, eliminated_at_seq: null });
     expect(after.no_winner).toBe(false);
-    expect(after.winner_seat).toBeNull();
+    expect(after.winner_seat).toBe(5);
   });
 
   it('commander damage, poison, counters and the turn are untouched', () => {
@@ -343,8 +343,8 @@ describe('the hand-off of the monarch and the initiative (4.8 rows 1 to 6)', () 
     expect(after.active_seat).toBe(1);
     expect(inGame(after)).toEqual([4]);
     expect(after.no_winner).toBe(false);
-    expect(after.winner_seat).toBeNull();
-    expect(after.phase).toBe('active');
+    expect(after.winner_seat).toBe(4);
+    expect(after.phase).toBe('ending');
   });
   it('row 3: an active opponent that survives takes both', () => {
     expect(crowns(run(table(1, 2, 3, 2, 3), gd(4, 3, true)))).toEqual([1, 1]);
@@ -467,8 +467,10 @@ describe('a brute-force oracle written from the contract', () => {
         holder(before.initiative),
       ]);
       expect(after.no_winner).toBe(false);
-      expect(after.winner_seat).toBeNull();
-      expect(after.phase).toBe('active');
+      const standing = after.seats.filter((s) => s.eliminated_at_seq === null);
+      expect([after.phase, after.winner_seat]).toEqual(
+        standing.length === 1 ? ['ending', standing[0]!.seat] : ['active', null],
+      );
       expect(after.order).toEqual(before.order);
       expect(after.active_seat).toBe(before.active_seat);
     }

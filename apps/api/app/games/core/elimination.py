@@ -56,6 +56,37 @@ def _hand_off(
     return next_standing_seat(state, state.active_seat)
 
 
+def _result(state: GameState, applied: set[int], survivors: set[int]) -> dict[str, object]:
+    """Step 3 of 4.5.2: the provisional result after ``applied`` left ``survivors`` standing.
+
+    With one seat or none left the game is ``ending``: the survivor is the provisional winner, or
+    ``no_winner`` is set. A result that already names the survivor is kept. With two or more left,
+    only a requested winner who is now out is withdrawn.
+    """
+    cleared: dict[str, object] = {"win_condition": None, "win_condition_note": ""}
+    if len(survivors) > 1:
+        return {"winner_seat": None, **cleared} if state.winner_seat in applied else {}
+    survivor = next(iter(survivors), None)
+    ending: dict[str, object] = {"phase": "ending", "no_winner": survivor is None}
+    if survivor is not None and state.winner_seat == survivor:
+        return ending
+    return {**ending, "winner_seat": survivor, **cleared}
+
+
+def drawing_seats(state: GameState) -> list[int]:
+    """The seats that share a draw (4.9), ascending; ``[]`` unless ``no_winner``.
+
+    The seats still standing, or, when none is, the seats eliminated by the latest event.
+    """
+    if not state.no_winner:
+        return []
+    standing = [s.seat for s in state.seats if s.eliminated_at_seq is None]
+    if standing:
+        return standing
+    last = max((s.eliminated_at_seq or 0 for s in state.seats), default=0)
+    return [s.seat for s in state.seats if s.eliminated_at_seq == last]
+
+
 def _fields(entry: Elimination, seq: int, round_: int) -> dict[str, object]:
     return {
         "elimination_reason": entry.reason,
@@ -67,21 +98,20 @@ def _fields(entry: Elimination, seq: int, round_: int) -> dict[str, object]:
 
 
 def eliminate(state: GameState, seq: int, eliminations: Sequence[Elimination]) -> GameState:
-    """Eliminate the given seats at ``seq``, all at once, and apply the full-draw rule.
+    """Eliminate the given seats at ``seq``, all at once, and set the provisional result.
 
     - An entry is skipped (no effect, no error) when its seat is not standing (not at the table,
       or eliminated before this call) or when an earlier entry names the same seat.
     - Every applied seat gets the same ``eliminated_at_seq`` (``seq``) and ``eliminated_round``
       (the state's ``round``), plus its own reason, eliminator and cause.
-    - ``no_winner`` becomes ``True`` iff at least one entry was applied and the applied seats are
-      every seat that was standing. In every other case it is left as it is.
-
+    - The provisional result (:func:`_result`) follows who is left: ``phase`` becomes ``ending``
+      with one seat or none standing, and ``no_winner`` is ``True`` when none is.
     - The monarch and the initiative (step 4) are judged independently: a key whose holder this
       call eliminated becomes ``None`` when nobody is left standing, else the active seat when it
       is standing, else the next standing seat of ``order`` (:func:`next_standing_seat`). Any
       other key is left as it is.
 
-    Nothing else is touched (not ``last_seq``, ``phase``, ``round``, ``winner_seat``...). Returns
+    Nothing else is touched (not ``last_seq``, ``active_seat``, ``round``...). Returns
     a new state, or ``state`` itself when no entry was applied.
     """
     standing = {seat.seat for seat in state.seats if seat.eliminated_at_seq is None}
@@ -97,11 +127,8 @@ def eliminate(state: GameState, seq: int, eliminations: Sequence[Elimination]) -
         else seat
         for seat in state.seats
     ]
-    full_draw = len(applied) == len(standing)
-    after = state.model_copy(
-        update={"seats": seats, "no_winner": True if full_draw else state.no_winner}
-    )
     survivors = standing - set(applied)
+    after = state.model_copy(update={"seats": seats, **_result(state, set(applied), survivors)})
     return after.model_copy(
         update={
             "monarch": _hand_off(after, state.monarch, set(applied), survivors),

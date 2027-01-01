@@ -639,7 +639,7 @@ describe('turn_passed (4.4.10)', () => {
     }
   });
 
-  it('is allowed in ending, with the same effect as in active', () => {
+  it('is allowed in ending, where no round is counted', () => {
     const game = inPhase(activeGame(3), 'ending');
     const next = pass(game);
     expect(next).toEqual({
@@ -650,7 +650,8 @@ describe('turn_passed (4.4.10)', () => {
       last_seq: game.last_seq + 1,
     });
     const wrapped = pass(pass(next));
-    expect([wrapped.active_seat, wrapped.turn, wrapped.round]).toEqual([1, 4, 2]);
+    // S-6.7.1: no round is counted in ending.
+    expect([wrapped.active_seat, wrapped.turn, wrapped.round]).toEqual([1, 4, 1]);
   });
 
   it('does not rely on an active_seat check: a hand-built null active seat does not throw', () => {
@@ -739,7 +740,7 @@ describe('turn_passed (4.4.10)', () => {
     it('is allowed in ending with eliminated seats', () => {
       const ending = inPhase(game(natural, 1, [4], 3, 3), 'ending');
       const next = pass(ending);
-      expect([next.active_seat, next.turn, next.round]).toEqual([1, 4, 2]);
+      expect([next.active_seat, next.turn, next.round]).toEqual([1, 4, 1]);
     });
 
     it('is invalid_phase when every seat is eliminated', () => {

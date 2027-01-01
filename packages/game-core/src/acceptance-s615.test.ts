@@ -46,6 +46,7 @@ interface Plain {
   turn: number;
   last_seq: number;
   no_winner: boolean;
+  winner_seat: number | null;
   monarch: number | null;
   initiative: number | null;
   active_seat: number | null;
@@ -1026,9 +1027,19 @@ describe('criterion 4: the hand-off when the monarch or the initiative holder is
       eliminated_at_seq: after.last_seq,
       eliminated_round: before.round,
     });
-    // Nothing else moved: not the phase, the active seat, the turn, the round, the order, the seats.
+    // Nothing else moved (phase and winner aside, S-6.7.1): not the active seat, the turn, the round, the order, the seats.
     expect(
-      without(after, 'seats', 'monarch', 'initiative', 'last_seq', 'no_winner', 'commander_damage'),
+      without(
+        after,
+        'seats',
+        'monarch',
+        'initiative',
+        'last_seq',
+        'no_winner',
+        'commander_damage',
+        'phase',
+        'winner_seat',
+      ),
     ).toBe(
       without(
         before,
@@ -1038,6 +1049,8 @@ describe('criterion 4: the hand-off when the monarch or the initiative holder is
         'last_seq',
         'no_winner',
         'commander_damage',
+        'phase',
+        'winner_seat',
       ),
     );
     for (const s of before.seats) {
@@ -2320,8 +2333,12 @@ describe('oracle: the five handlers and the hand-off against a function written 
       row.eliminated_at_seq = p.last_seq;
       row.eliminated_round = p.round;
     }
-    if (applied.length > 0 && applied.length === standing.length) p.no_winner = true;
     const survivors = standing.filter((id) => !applied.includes(id));
+    if (applied.length > 0 && survivors.length <= 1) {
+      p.phase = 'ending';
+      p.no_winner = survivors.length === 0;
+      p.winner_seat = survivors[0] ?? null;
+    }
     for (const key of MONARCH_KEYS) {
       const holder = p[key];
       if (holder === null || !applied.includes(holder)) continue;
@@ -2473,7 +2490,7 @@ describe('oracle: the five handlers and the hand-off against a function written 
         const walked = scan.slice(0, scan.indexOf(n) + 1);
         p.active_seat = n;
         p.turn += 1;
-        if (walked.includes(p.first_seat!)) p.round += 1;
+        if (p.phase === 'active' && walked.includes(p.first_seat!)) p.round += 1;
         return p;
       }
       case 'seat_moved': {

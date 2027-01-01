@@ -518,7 +518,11 @@ describe('criterion 4: an eliminated seat takes no event, except a revert or a h
       payloads: [{ seat: 2, field: 'life', value: 10 }],
       code: 'ok',
     },
-    game_end_requested: { kind: 'pending', payloads: [{}], code: 'ok' },
+    game_end_requested: {
+      kind: 'seat_eliminated',
+      payloads: [{ winner_seat: 2, win_condition: 'combo' }],
+      code: 'seat_eliminated',
+    },
     game_ended: { kind: 'pending', payloads: [{ summary: {} }], code: 'ok' },
     game_abandoned: { kind: 'pending', payloads: [{ reason: 'host' }], code: 'ok' },
     game_resumed: { kind: 'pending', payloads: [{}], code: 'ok' },
@@ -866,14 +870,21 @@ describe('the elimination routine (criteria 6 and 7), called directly', () => {
     const after = eliminate(table([3, 4]), SEQ, [entry(4)]);
     expect(after.no_winner).toBe(false);
     expect(inGame(after)).toEqual([3]);
-    expect(after.winner_seat).toBeNull();
+    expect([after.phase, after.winner_seat]).toEqual(['ending', 3]);
   });
 
   it('changes nothing but the elimination fields of the seats applied, no_winner and the hand-off of the monarch and the initiative (S-6.1.5: nobody stands, so both become null)', () => {
     const before: GameState = { ...table([1, 2, 3, 4]), monarch: 2, initiative: 3 };
     const withDamage: GameState = { ...before, commander_damage: { '2': { '1:0': 7 } } };
     const after = eliminate(withDamage, SEQ, [entry(1), entry(2), entry(3), entry(4)]);
-    expect({ ...after, seats: [], no_winner: false, monarch: null, initiative: null }).toEqual({
+    expect({
+      ...after,
+      seats: [],
+      phase: 'active',
+      no_winner: false,
+      monarch: null,
+      initiative: null,
+    }).toEqual({
       ...withDamage,
       seats: [],
       no_winner: false,
@@ -881,7 +892,7 @@ describe('the elimination routine (criteria 6 and 7), called directly', () => {
       initiative: null,
     });
     expect([after.phase, after.active_seat, after.last_seq, after.round, after.turn]).toEqual([
-      'active',
+      'ending',
       1,
       20,
       3,
@@ -986,19 +997,19 @@ const ELIMINATION_KEYS = [
 
 // ---------------------------------------------------------------------------------------------
 describe('criterion 7 through events: the last seats of the game', () => {
-  it('two seats left, one eliminated: nobody wins yet and no_winner stays false', () => {
+  it('two seats left, one eliminated: the other is the provisional winner', () => {
     const state = run(game(2), lc(2, -40, 1));
     expect(state.no_winner).toBe(false);
     expect(inGame(state)).toEqual([1]);
-    expect(state.winner_seat).toBeNull();
-    expect(state.phase).toBe('active');
+    expect(state.winner_seat).toBe(1);
+    expect(state.phase).toBe('ending');
   });
 
   it('eliminating the last seat in the game, after earlier eliminations, is a full draw (literal rule)', () => {
     const state = run(game(3), lc(1, -40), concede(2), lc(3, -40, 3));
     expect(state.no_winner).toBe(true);
     expect(state.seats.map((s) => s.eliminated_at_seq)).toEqual([5, 6, 7]);
-    expect(state.phase).toBe('active');
+    expect(state.phase).toBe('ending');
     expect(state.winner_seat).toBeNull();
   });
 
@@ -1476,7 +1487,12 @@ describe('oracle: life_changed against a function written from 4.5.1 and 4.5.3',
       target.eliminated_at_seq = plain.last_seq + 1;
       target.eliminated_round = plain.round;
       target.elimination_cause = null;
-      if (standing.length === 1) plain.no_winner = true;
+      const left = standing.filter((s) => s.eliminated_at_seq === null);
+      if (left.length <= 1) {
+        plain.phase = 'ending';
+        plain.no_winner = left.length === 0;
+        plain.winner_seat = left[0]?.seat ?? null;
+      }
     }
     plain.last_seq += 1;
     return plain;

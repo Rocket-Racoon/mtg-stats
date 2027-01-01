@@ -23,6 +23,7 @@ from app.games.core.contract import (
     Seat,
     Settings,
 )
+from app.games.core.elimination import drawing_seats
 from app.games.core.reducer import (
     ApplyError,
     ApplyOk,
@@ -58,6 +59,7 @@ __all__ = [
     "apply",
     "canonical_bytes",
     "canonical_json",
+    "drawing_seats",
     "initial_state",
     "loads_wire",
     "reduce",

@@ -470,7 +470,7 @@
     {
       "event_id": "00000000-0000-4000-8000-000000000029",
       "type": "game_end_requested",
-      "payload": {},
+      "payload": { "no_winner": true },
       "actor": {
         "kind": "player",
         "player_id": "018f0000-0000-7000-8000-0000000000a1"
@@ -539,7 +539,7 @@
     "state": {
       "v": 1,
       "game_id": "018f0000-0000-7000-8000-000000000001",
-      "phase": "active",
+      "phase": "ending",
       "resume_phase": null,
       "settings": {
         "starting_life": 30,
@@ -654,7 +654,7 @@
           "2:1": 4
         }
       },
-      "no_winner": false,
+      "no_winner": true,
       "winner_seat": null,
       "win_condition": null,
       "win_condition_note": "",

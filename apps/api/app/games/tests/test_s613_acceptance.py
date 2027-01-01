@@ -529,7 +529,11 @@ ROWS: dict[str, tuple[str, list[dict[str, Any]], str]] = {
     ),
     "player_revived": ("exception", [{"seat": 2, "reason": "misclick"}], "ok"),
     "value_set": ("exception", [{"seat": 2, "field": "life", "value": 10}], "ok"),
-    "game_end_requested": ("pending", [{}], "ok"),
+    "game_end_requested": (
+        "seat_eliminated",
+        [{"winner_seat": 2, "win_condition": "combo"}],
+        "seat_eliminated",
+    ),
     "game_ended": ("pending", [{"summary": {}}], "ok"),
     "game_abandoned": ("pending", [{"reason": "host"}], "ok"),
     "game_resumed": ("pending", [{}], "ok"),
@@ -839,7 +843,7 @@ def test_applying_only_some_of_the_last_two_seats_does_not_draw() -> None:
     after = eliminate(table([3, 4]), SEQ, [entry(4)])
     assert after.no_winner is False
     assert in_game(after) == [3]
-    assert after.winner_seat is None
+    assert (after.phase, after.winner_seat) == ("ending", 3)
 
 
 ELIMINATION_KEYS = (
@@ -858,10 +862,16 @@ def test_the_routine_changes_only_the_elimination_fields_no_winner_and_the_hand_
         update={"monarch": 2, "initiative": 3, "commander_damage": {"2": {"1:0": 7}}}
     )
     after = eliminate(before, SEQ, [entry(1), entry(2), entry(3), entry(4)])
-    blank = {"seats": [], "no_winner": False, "monarch": None, "initiative": None}
+    blank = {
+        "seats": [],
+        "phase": "active",
+        "no_winner": False,
+        "monarch": None,
+        "initiative": None,
+    }
     assert after.model_copy(update=blank) == before.model_copy(update=blank)
     assert (after.phase, after.active_seat, after.last_seq, after.round, after.turn) == (
-        "active",
+        "ending",
         1,
         20,
         3,
@@ -942,19 +952,19 @@ def test_4_5_2_example_matches_the_table(
 # --- criterion 7 through events -------------------------------------------------------------------
 
 
-def test_with_two_seats_left_one_eliminated_nobody_wins_yet() -> None:
+def test_with_two_seats_left_one_eliminated_the_other_is_the_provisional_winner() -> None:
     state = accept(game(2), lc(2, -40, 1))
     assert state.no_winner is False
     assert in_game(state) == [1]
-    assert state.winner_seat is None
-    assert state.phase == "active"
+    assert state.winner_seat == 1
+    assert state.phase == "ending"
 
 
 def test_eliminating_the_last_seat_after_earlier_eliminations_is_a_full_draw() -> None:
     state = run(game(3), lc(1, -40), concede(2), lc(3, -40, 3))
     assert state.no_winner is True
     assert [s.eliminated_at_seq for s in state.seats] == [5, 6, 7]
-    assert state.phase == "active"
+    assert state.phase == "ending"
     assert state.winner_seat is None
 
 
@@ -1363,8 +1373,11 @@ def oracle(state: GameState, payload: dict[str, Any]) -> str | dict[str, Any]:
         target["eliminated_at_seq"] = plain["last_seq"] + 1
         target["eliminated_round"] = plain["round"]
         target["elimination_cause"] = None
-        if len(standing) == 1:
-            plain["no_winner"] = True
+        left = [x for x in standing if x["eliminated_at_seq"] is None]
+        if len(left) <= 1:
+            plain["phase"] = "ending"
+            plain["no_winner"] = not left
+            plain["winner_seat"] = left[0]["seat"] if left else None
     plain["last_seq"] += 1
     return plain
 

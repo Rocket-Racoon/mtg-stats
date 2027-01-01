@@ -232,9 +232,9 @@ async def test_the_replayed_games_went_through_every_handler_the_reducer_impleme
     types = {e["type"] for e in [*played.wire, *eliminated.wire]}
     assert types >= IMPLEMENTED_TYPES
     # Nine of S-6.1.6, three of S-6.1.3, one of S-6.1.4, five of
-    # S-6.1.5, one of S-6.6.1 and one of S-6.1.7. A story that adds a handler adds a
+    # S-6.1.5, one of S-6.6.1, one of S-6.1.7 and one of S-6.7.1. A story that adds a handler adds a
     # step that uses it to ``play_steps`` or ``elimination_steps`` and raises this count.
-    assert len(IMPLEMENTED_TYPES) == 20
+    assert len(IMPLEMENTED_TYPES) == 21
     state = played.state
     assert state["phase"] == "active"
     assert state["settings"]["starting_life"] == 30

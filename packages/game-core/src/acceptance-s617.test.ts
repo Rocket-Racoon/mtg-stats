@@ -513,13 +513,10 @@ describe('criterion 3: simultaneous eliminations share one seq', () => {
     expect(seatOf(after, 4).eliminated_at_seq).toBe(before.last_seq - 2);
     expect(eliminatedAt(after, after.last_seq)).toEqual([2, 3]);
     expect(after.no_winner).toBe(false);
-    expect(after.winner_seat).toBeNull();
+    expect(after.winner_seat).toBe(1);
   });
 
-  // Criterion 3 says that if only seat 1 is left, seat 1 is the provisional winner (S-6.7.1). The
-  // provisional winner is S-6.7.1's job (CONTRACT.md 4.8, 4.5.2): the reducer leaves winner_seat,
-  // win_condition and phase alone, so this checks that seat 1 is the only seat in the game, that
-  // nothing is a draw and that nothing the later story reads has been moved.
+  // Criterion 3: the only seat left is the provisional winner (S-6.7.1, CONTRACT.md 4.5.2).
   it('a 3-seat game: both opponents eliminated at once leave seat 1 alone; nothing else moves', () => {
     const before = run(game({ count: 3 }), lc(2, -38), lc(3, -38));
     const after = run(before, gd(1, 3, true));
@@ -527,7 +524,7 @@ describe('criterion 3: simultaneous eliminations share one seq', () => {
     expect(eliminatedAt(after, after.last_seq)).toEqual([2, 3]);
     expect(seatOf(after, 1)).toMatchObject({ life: 46, eliminated_at_seq: null });
     expect(after.no_winner).toBe(false);
-    expect([after.winner_seat, after.win_condition, after.phase]).toEqual([null, null, 'active']);
+    expect([after.winner_seat, after.win_condition, after.phase]).toEqual([1, null, 'ending']);
     expect([after.active_seat, after.turn, after.round]).toEqual([1, 1, 1]);
   });
 
@@ -541,7 +538,7 @@ describe('criterion 3: simultaneous eliminations share one seq', () => {
     }
     expect(seatOf(after, 1)).toMatchObject({ life: 49, eliminated_at_seq: null });
     expect(after.no_winner).toBe(false);
-    expect(after.winner_seat).toBeNull();
+    expect(after.winner_seat).toBe(1);
   });
 
   it('0 or less eliminates: 3 life at amount 3 is out, 4 life is not, 2 life is out', () => {
@@ -959,12 +956,12 @@ describe('turn_passed after a drain: the walk skips the eliminated seats and the
     ]);
   });
 
-  it('every opponent eliminated: the one seat left takes every turn and every pass is a new round (row 15)', () => {
+  it('every opponent eliminated: the one seat left takes every turn and no round is counted in ending', () => {
     const before = run(game(), lc(2, -38), lc(3, -38), lc(4, -38));
     const drained = run(before, gd(1, 3, true));
     expect(afterPasses(drained, 2)).toEqual([
-      [2, 2, 1],
-      [3, 3, 1],
+      [2, 1, 1],
+      [3, 1, 1],
     ]);
   });
 
@@ -973,10 +970,10 @@ describe('turn_passed after a drain: the walk skips the eliminated seats and the
     const drained = run(before, gd(4, 3, true));
     expect(inGame(drained)).toEqual([4]);
     expect(drained.active_seat).toBe(2);
-    // 2 -> 4 walks 3, 4 (seat 1 is not walked); 4 -> 4 walks every position, so the round goes up.
+    // 2 -> 4 walks 3, 4 (seat 1 is not walked); 4 -> 4 walks every position, but no round is counted in ending.
     expect(afterPasses(drained, 2)).toEqual([
       [3, 1, 4],
-      [4, 2, 4],
+      [4, 1, 4],
     ]);
   });
 
@@ -1115,7 +1112,7 @@ describe('the worked examples of 4.8, row by row (parsed so the tables and the c
         out(s, 3);
         expect(eliminatedAt(s, s.last_seq)).toEqual([2, 3]);
         expect(seatOf(s, 4).eliminated_at_seq).toBe(before.last_seq - 2);
-        expect([s.no_winner, s.winner_seat]).toEqual([false, null]);
+        expect([s.no_winner, s.winner_seat]).toEqual([false, 1]);
       },
     },
     5: {
@@ -1133,7 +1130,7 @@ describe('the worked examples of 4.8, row by row (parsed so the tables and the c
         const s = run(game(), lc(2, -38), lc(3, -39), lc(4, -37), gd(1, 3, true));
         expect(lives(s)).toEqual([49, -1, -2, 0]);
         expect(eliminatedAt(s, s.last_seq)).toEqual([2, 3, 4]);
-        expect([s.no_winner, s.winner_seat, s.phase]).toEqual([false, null, 'active']);
+        expect([s.no_winner, s.winner_seat, s.phase]).toEqual([false, 1, 'ending']);
       },
     },
     7: {
@@ -1660,8 +1657,12 @@ describe('oracle: group_drain and its neighbours against a function written from
       row.eliminated_at_seq = p.last_seq;
       row.eliminated_round = p.round;
     }
-    if (applied.length > 0 && applied.length === standing.length) p.no_winner = true;
     const survivors = standing.filter((id) => !applied.includes(id));
+    if (applied.length > 0 && survivors.length <= 1) {
+      p.phase = 'ending';
+      p.no_winner = survivors.length === 0;
+      p.winner_seat = survivors[0] ?? null;
+    }
     for (const key of MONARCH_KEYS) {
       const holder = p[key];
       if (holder === null || !applied.includes(holder)) continue;
@@ -1789,7 +1790,7 @@ describe('oracle: group_drain and its neighbours against a function written from
         const walked = scan.slice(0, scan.indexOf(n) + 1);
         p.active_seat = n;
         p.turn += 1;
-        if (walked.includes(p.first_seat!)) p.round += 1;
+        if (p.phase === 'active' && walked.includes(p.first_seat!)) p.round += 1;
         return p;
       }
       case 'seat_moved': {
@@ -2422,7 +2423,11 @@ describe('the vectors of S-6.1.7 are named after their content (8.6) and hold th
         });
       }
       expect(final.no_winner).toBe(false);
-      expect(final.winner_seat).toBeNull();
+      expect([final.phase, final.winner_seat]).toEqual(
+        final.seats.filter((s) => s.eliminated_at_seq === null).length === 1
+          ? ['ending', 1]
+          : ['active', null],
+      );
     }
   });
 

@@ -229,7 +229,7 @@ def test_turn_passed_after_a_correction_in_the_ending_phase_follows_the_new_orde
         state = accept(state, ev("turn_passed"))
         seen.append(state.active_seat)
     assert seen == [2, 1, 4, 3]
-    assert (state.phase, state.turn, state.round) == ("ending", 5, 2)
+    assert (state.phase, state.turn, state.round) == ("ending", 5, 1)
 
 
 @pytest.mark.parametrize("correction", ["1", 1, 0, "true", []])
@@ -462,12 +462,13 @@ def test_every_row_of_the_turn_passed_table_in_the_active_and_the_ending_phase(
     base = active_game(order, first, active, turn=turn, round_=rnd, out=dead)
     before = in_phase(base, phase) if phase != "active" else base
     after = accept(before, ev("turn_passed"))
-    assert (after.active_seat, after.turn, after.round) == (expected_next, turn_after, round_after)
+    counted = rnd if phase == "ending" else round_after  # S-6.7.1: no round in ending
+    assert (after.active_seat, after.turn, after.round) == (expected_next, turn_after, counted)
     assert after == before.model_copy(
         update={
             "active_seat": expected_next,
             "turn": turn_after,
-            "round": round_after,
+            "round": counted,
             "last_seq": before.last_seq + 1,
         }
     )
@@ -1002,5 +1003,5 @@ def test_a_vector_named_for_one_of_the_nine_types_has_an_event_of_that_type() ->
 
 
 def test_the_still_noop_types_are_the_9_without_a_handler() -> None:
-    assert len(NO_OP_TYPES) == 9
+    assert len(NO_OP_TYPES) == 8
     assert len(S_6_1_6_TYPES) == 9

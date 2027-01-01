@@ -126,6 +126,17 @@ describe('useLiveGame', () => {
     expect(socket.sent.at(-1)).toEqual({ type: 'auth', token: 'access-2' });
   });
 
+  it('drops the socket when the network goes and reconnects when it is back', async () => {
+    const { result, socket } = await join();
+
+    act(() => void window.dispatchEvent(new Event('offline')));
+    expect(result.current.status).toBe('offline');
+    expect(socket.readyState).toBe(3);
+
+    act(() => void window.dispatchEvent(new Event('online')));
+    expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+
   it('closes the socket on unmount', async () => {
     const { unmount, socket } = await join();
     unmount();

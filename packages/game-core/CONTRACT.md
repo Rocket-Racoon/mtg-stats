@@ -993,7 +993,7 @@ The server's authorization layer rejects these before the reducer runs (S-6.3.3,
 
 - **`apply` and `replay`.** `apply(state, event)` has no log, so it rejects every `event_reverted`: the payload and `already_reverted` checks first, then `not_revertible`. `replay` resolves it, and the server appends a revert by replaying the whole log with it.
 - **Check order.** `target_seq` is not an integer, is below 1 or is not below the revert's own seq: `invalid_payload`. The target is in `reverted`: `already_reverted`. The target is not in the log, is a `game_created`, `game_started` or `game_ended`, or is earlier than the log's `game_started`: `not_revertible`. A revert is accepted in any phase.
-- **What set the game up is frozen.** Once `game_started` is in the log, the events before it are `not_revertible`, so a revert can never void the start or change the settings it froze (D3). Before the start, lobby events can be reverted.
+- **What set the game up is frozen.** Once `game_started` is in the log, the events before it are `not_revertible`, so a revert can never void the start or change the settings it froze (D3). Before the start, lobby events can be reverted. The server is stricter for seats (S-6.6.2): a revert of a `seat_joined` or `seat_left` is answered `not_revertible`, because they also write the server's seat rows.
 - **Refold.** Events keep their own `seq` (`eliminated_at_seq` is the original one). `voided` and `reverted` are recomputed on every revert, so a redo can bring a voided event back. A voided event may itself be reverted; it leaves `voided` for `reverted`. `last_seq` is the revert's seq.
 
 ## 7. Purity

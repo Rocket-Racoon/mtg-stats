@@ -14,6 +14,7 @@ import { damageEvent, rememberAmount, sourceKey, type Damage } from '../games/ta
 import { TableAnnouncer, TableView } from '../games/table/TableView';
 import { TurnBar } from '../games/table/TurnBar';
 import { seatName } from '../games/table/seat-info';
+import { useConnectionNotice } from '../games/useConnectionNotice';
 import { findGuestSeat, useGuestSeats } from '../games/guest-seats';
 import { useLiveGame, type LiveGame } from '../games/useLiveGame';
 import { useSession } from '../session/session';
@@ -33,14 +34,14 @@ function phaseText(state: GameState): string | null {
 }
 
 /** What to say about the connection; empty while it is fine. */
-function connectionText({ status, closeCode, state }: LiveGame): string {
+function connectionText({ status, closeCode, state }: LiveGame, notice: string): string {
   if (status === 'online') return '';
   if (status === 'closed') {
     if (closeCode === 4403) return "You can't watch this game.";
     if (closeCode === 4404) return 'This game does not exist.';
     return 'Disconnected from the game.';
   }
-  return state ? 'Connection lost. Reconnecting…' : 'Connecting to the game…';
+  return state ? notice : 'Connecting to the game…';
 }
 
 function Table({
@@ -56,6 +57,7 @@ function Table({
   const { submit, rejection, dismissRejection } = live;
   const [endOpen, setEndOpen] = useState(false);
   const [showTable, setShowTable] = useState(false);
+  const notice = useConnectionNotice(live);
   const [concedeSeat, setConcedeSeat] = useState<number | null>(null);
   const concedeFocusRef = useRef<HTMLElement | null>(null);
   const [deal, setDeal] = useState<DamageRequest | null>(null);
@@ -133,7 +135,7 @@ function Table({
             }}
           />
         )}
-        <p role="status">{connectionText(live)}</p>
+        <p role="status">{connectionText(live, notice)}</p>
         {phase === 'ending' && (
           <p className="ending-banner">
             <strong>

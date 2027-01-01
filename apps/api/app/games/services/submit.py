@@ -1,6 +1,6 @@
 """The ``submit`` message of the game room (S-6.3.3): check, append, acknowledge, publish."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from functools import partial
 from typing import Any
 from uuid import UUID
@@ -21,7 +21,7 @@ from app.games.services.events import (
     append_event,
 )
 from app.games.services.guest_access import GameActor
-from app.games.services.permissions import refusal, role_of
+from app.games.services.permissions import refusal, revert_refusal, role_of
 from app.games.services.results import save_results
 from app.games.socket_schemas import Ack, Event, Reject
 
@@ -87,14 +87,24 @@ async def _submit(
         **submission,
     }
 
+    host: UUID | None = None  # read by ``authorize``, which runs before ``authorize_revert``
+
     def authorize(
         state: GameState, host_player_id: UUID | None, event: Mapping[str, Any]
     ) -> RejectCode | None:
+        nonlocal host
+        host = host_player_id
         role, seat = role_of(state, host_player_id, actor.player_id, is_user=actor.kind == "user")
         refused = refusal(state, role, seat, event)
         if refused is None and _not_implemented(event.get("type")):
             return "forbidden"
         return refused
+
+    def authorize_revert(
+        state: GameState, event: Mapping[str, Any], log: Sequence[Mapping[str, Any]]
+    ) -> RejectCode | None:
+        role, _ = role_of(state, host, actor.player_id, is_user=actor.kind == "user")
+        return revert_refusal(state, role, actor.player_id, event, log)
 
     async with sessions() as session:
         result = await append_event(
@@ -103,6 +113,7 @@ async def _submit(
             submission,
             actor=Actor(kind="player", player_id=str(actor.player_id)),
             authorize=authorize,
+            authorize_revert=authorize_revert,
         )
         if isinstance(result, Rejected):
             await session.rollback()  # release the game lock
@@ -116,7 +127,9 @@ async def _submit(
                 await save_results(session, game_id, result.state, result.event)
             after_commit(session, partial(hub.publish, room, event_message(result.event)))
         await session.commit()
-    return Ack(event_id=result.event.event_id, seq=result.event.seq).model_dump()
+    voided = result.voided if result.event.type == "event_reverted" else None
+    ack = Ack(event_id=result.event.event_id, seq=result.event.seq, voided=voided)
+    return ack.model_dump(exclude_none=True)
 
 
 def submit_handler(

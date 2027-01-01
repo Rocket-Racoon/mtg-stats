@@ -48,6 +48,9 @@ export function GameLobbyPage() {
         <p>This game&apos;s details can&apos;t be loaded yet.</p>
       )}
       <p>
+        <Link to={`/playgroups/${playgroupId}/games/${gameId}/table`}>Open the table</Link>
+      </p>
+      <p>
         <Link to={`/playgroups/${playgroupId}`}>Back to the playgroup</Link>
       </p>
     </section>

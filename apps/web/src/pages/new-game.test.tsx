@@ -69,6 +69,10 @@ describe('new game form', () => {
     expect(screen.getByText('QX7K2M')).toBeInTheDocument();
     expect(screen.getByText('Starting life: 40')).toBeInTheDocument();
     expect(screen.getByText('Seat 1: Ana')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open the table' })).toHaveAttribute(
+      'href',
+      '/playgroups/g1/games/game-1/table',
+    );
   });
 
   it('sends the overrides, strict mode and no seat', async () => {

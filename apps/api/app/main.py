@@ -23,6 +23,7 @@ from app.games.router import socket_router as games_socket_router
 from app.identity import services as identity_services
 from app.identity.router import router as identity_router
 from app.playgroups.router import router as playgroups_router
+from app.stats.router import router as stats_router
 from app.system.router import router as system_router
 from app.workers.schedule import scheduled_intervals
 from app.workflows.registration import router as registration_router
@@ -90,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_router.include_router(registration_router)
     api_router.include_router(games_router)
     api_router.include_router(games_join_router)
+    api_router.include_router(stats_router)
     app.include_router(api_router)
     app.include_router(games_socket_router)  # the WebSocket lives at /ws, outside /api/v1
     return app

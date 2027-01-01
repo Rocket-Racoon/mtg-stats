@@ -783,6 +783,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stats/win-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Win rates by player, deck or commander
+         * @description Finished games with saved results only. `from` and `to` are inclusive end dates.
+         *
+         *     `sort` is `win_rate` or `games` (highest first) or `name` (A to Z); ties are ordered by row
+         *     id. A seat without the grouped value (no deck, unknown commander) is in no row.
+         *
+         *     Errors: 403 `forbidden` (not an active member of `playgroup_id`, or no such playgroup); 422
+         *     `invalid_cursor` or `validation_error`.
+         */
+        get: operations["stats_win_rates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1941,6 +1967,80 @@ export interface components {
              * @description Dotted form of loc, for display.
              */
             path: string;
+        };
+        /**
+         * WinRateCommander
+         * @description One commander of a row.
+         */
+        WinRateCommander: {
+            /**
+             * Card Id
+             * @description Null for a commander entered by name only.
+             */
+            card_id: string | null;
+            /** Name */
+            name: string;
+        };
+        /**
+         * WinRatePage
+         * @description A page of win rates.
+         */
+        WinRatePage: {
+            /** Items */
+            items: components["schemas"]["WinRateRowOut"][];
+            /**
+             * Next Cursor
+             * @description Opaque cursor for the next page, or null on the last page.
+             */
+            next_cursor: string | null;
+            /**
+             * Time Zone
+             * @description The IANA time zone `from` and `to` were read in.
+             */
+            time_zone: string;
+        };
+        /**
+         * WinRateRowOut
+         * @description The figures of one player, deck or commander (pair).
+         */
+        WinRateRowOut: {
+            /**
+             * Commanders
+             * @description Set when grouping by commander.
+             */
+            commanders: components["schemas"]["WinRateCommander"][];
+            /**
+             * Deck Id
+             * @description Set when grouping by deck.
+             */
+            deck_id: string | null;
+            /** Draws */
+            draws: number;
+            /** Games */
+            games: number;
+            /**
+             * Id
+             * @description The player id, deck id or commander key of the row.
+             */
+            id: string;
+            /** Is Former Member */
+            is_former_member: boolean;
+            /** Is Guest */
+            is_guest: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Player Id
+             * @description Set when grouping by player.
+             */
+            player_id: string | null;
+            /**
+             * Win Rate
+             * @description `wins / games`; a draw is not a win.
+             */
+            win_rate: number;
+            /** Wins */
+            wins: number;
         };
     };
     responses: never;
@@ -5586,6 +5686,120 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlaygroupOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    stats_win_rates: {
+        parameters: {
+            query: {
+                /** @description Opaque cursor from `next_cursor`. */
+                cursor?: string | null;
+                from?: string | null;
+                group_by: "player" | "deck" | "commander";
+                /** @description Page size (1 to 200). */
+                limit?: number;
+                /** @description Omit for all the caller's playgroups. */
+                playgroup_id?: string | null;
+                sort?: "win_rate" | "games" | "name";
+                to?: string | null;
+                /** @description IANA time zone of `from` and `to`. */
+                tz?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WinRatePage"];
                 };
             };
             /** @description Unauthorized */

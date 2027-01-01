@@ -72,6 +72,7 @@ plugins = ["pydantic.mypy"]
 testpaths = ["tests", "app"]
 python_files = ["test_*.py"]
 addopts = "--strict-markers --strict-config"
+markers = ["slow: performance tests on large fixtures (deselect with -m 'not slow')"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 

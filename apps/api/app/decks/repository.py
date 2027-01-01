@@ -63,6 +63,12 @@ async def get_version(session: AsyncSession, version_id: UUID) -> DeckVersion | 
     return await session.get(DeckVersion, version_id)
 
 
+async def deck_ids_of(session: AsyncSession, version_ids: Collection[UUID]) -> dict[UUID, UUID]:
+    """``version id -> deck id`` for the versions that exist."""
+    stmt = select(DeckVersion.id, DeckVersion.deck_id).where(DeckVersion.id.in_(version_ids))
+    return {row.id: row.deck_id for row in await session.execute(stmt)}
+
+
 async def set_versions_used(session: AsyncSession, version_ids: Collection[UUID]) -> None:
     """Flag these versions as used in a game; unknown ids change nothing."""
     await session.execute(

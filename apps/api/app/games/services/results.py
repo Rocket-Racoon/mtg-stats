@@ -65,6 +65,7 @@ class GameResult:
 
     game_id: UUID
     playgroup_id: UUID
+    started_at: datetime | None
     ended_at: datetime
     round_count: int
     duration_seconds: int
@@ -145,9 +146,11 @@ async def save_results(
 def _to_result(game: Game, rows: Sequence[GameSeat]) -> GameResult:
     names = {s["seat"]: s["name"] for s in game.state.get("seats", [])}
     settings = Settings.model_validate(game.state["settings"])
+    started_at = game.state.get("started_at")
     return GameResult(
         game_id=game.id,
         playgroup_id=game.playgroup_id,
+        started_at=None if started_at is None else datetime.fromisoformat(started_at),
         ended_at=cast(datetime, game.ended_at),
         round_count=cast(int, game.round_count),
         duration_seconds=cast(int, game.duration_seconds),
@@ -210,6 +213,13 @@ async def list_results(
         ended_before=filters.ended_before,
     )
     return await _with_seats(session, [game for game in games if _has_results(game)])
+
+
+async def finished_game_ids(
+    session: AsyncSession, *, after: UUID | None = None, limit: int
+) -> list[UUID]:
+    """Ids of finished games of every playgroup, ascending, past ``after`` (keyset)."""
+    return await repository.finished_game_ids(session, after=after, limit=limit)
 
 
 async def read_result(session: AsyncSession, actor: GameActor) -> GameResult:

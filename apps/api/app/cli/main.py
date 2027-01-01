@@ -1,4 +1,4 @@
-"""Argument parsing and the operator commands (S-2.1.1, S-2.1.11, S-6.3.8).
+"""Argument parsing and the operator commands (S-2.1.1, S-2.1.11, S-6.3.8, S-7.1.1).
 
 The password only ever comes from a hidden prompt: there is no option or environment variable
 for it, so it never reaches the shell history, ``argv`` or the logs.
@@ -29,6 +29,7 @@ from app.identity.services import (
     validate_password,
     validate_username,
 )
+from app.stats.services import rebuild_stats
 
 logger = logging.getLogger("app.cli")
 
@@ -78,6 +79,7 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="report a mismatch (exit 3) without writing anything",
     )
+    sub.add_parser("rebuild-stats", help="recompute every stats fact from the saved results")
     return parser
 
 
@@ -216,6 +218,16 @@ async def _rebuild_state(args: argparse.Namespace, factory: SessionFactory, out:
     return EXIT_MISMATCH if dry_run else 0
 
 
+async def _rebuild_stats(factory: SessionFactory, out: TextIO) -> int:
+    report = await rebuild_stats(factory)
+    print(f"Rebuilt {report.rows} seat facts from {report.games} games.", file=out)
+    if report.failed:
+        ids = ", ".join(str(game_id) for game_id in report.failed)
+        print(f"error: {len(report.failed)} games failed: {ids}", file=out)
+        return 1
+    return 0
+
+
 async def run(
     argv: Sequence[str],
     *,
@@ -240,6 +252,8 @@ async def run(
     try:
         if args.command == "rebuild-state":
             code = await _rebuild_state(args, factory, out)
+        elif args.command == "rebuild-stats":
+            code = await _rebuild_stats(factory, out)
         elif args.command == "create-admin":
             await _create_admin(args, factory, ask, out, interactive=_require_terminal(prompt))
         elif args.command in ("grant-site-admin", "revoke-site-admin"):

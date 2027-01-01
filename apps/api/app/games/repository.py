@@ -15,7 +15,8 @@ pending), so neither can write its audit row today.
 ``tests/architecture/test_game_events_append_only.py`` enforces that list and that no other
 module issues UPDATE or DELETE against ``game_events``. The rest of this module touches the
 ``games`` table (:func:`lock_game`, :func:`get_game`, :func:`add_game`, :func:`save_snapshot`,
-:func:`sync_state_columns`, :func:`find_open_by_code`, :func:`finished_games`) and
+:func:`sync_state_columns`, :func:`find_open_by_code`, :func:`finished_games`,
+:func:`finished_game_ids`) and
 ``game_seats`` (:func:`add_seat`, :func:`remove_seat`, :func:`seats_of`).
 
 Lock order (about *explicit* row locks; the implicit ``FOR KEY SHARE`` of foreign key checks does
@@ -94,6 +95,14 @@ async def finished_games(
     if ended_before is not None:
         statement = statement.where(Game.ended_at < ended_before)
     return list((await session.execute(statement)).scalars())
+
+
+async def finished_game_ids(session: AsyncSession, *, after: UUID | None, limit: int) -> list[UUID]:
+    """Up to ``limit`` ids of ``finished`` games, ascending, past ``after``."""
+    statement = select(Game.id).where(Game.status == "finished").order_by(Game.id)
+    if after is not None:
+        statement = statement.where(Game.id > after)
+    return list((await session.execute(statement.limit(limit))).scalars())
 
 
 async def find_open_by_code(session: AsyncSession, short_code: str) -> Game | None:

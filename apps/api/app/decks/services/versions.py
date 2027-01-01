@@ -6,7 +6,7 @@ every change of the card list is a new version with the next number. ``workflows
 printings; those arrive in each :class:`CardInput` ``printing_id``.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -89,6 +89,15 @@ async def mark_version_used(session: AsyncSession, version_id: UUID) -> None:
     ``games`` calls this when a game starts. An unknown id is ignored. Never commits.
     """
     await repository.set_versions_used(session, [version_id])
+
+
+async def deck_ids_for_versions(
+    session: AsyncSession, version_ids: Collection[UUID]
+) -> dict[UUID, UUID]:
+    """The deck of each of these versions, in one query; unknown ids are absent."""
+    if not version_ids:
+        return {}
+    return await repository.deck_ids_of(session, version_ids)
 
 
 async def replace_version_cards(

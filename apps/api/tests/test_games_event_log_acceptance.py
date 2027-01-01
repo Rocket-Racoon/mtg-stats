@@ -1119,6 +1119,8 @@ GAMES_ROW_FUNCTIONS = {
     "add_game",
     "add_seat",
     "find_open_by_code",
+    "finished_games",
+    "seats_of",
     "remove_seat",
     "get_game",
     "lock_game",

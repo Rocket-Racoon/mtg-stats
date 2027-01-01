@@ -52,7 +52,8 @@ export const NO_OP_TYPES: readonly EventType[] = EVENT_TYPES.filter(
     !(S_6_1_5_TYPES as readonly string[]).includes(t) &&
     !(S_6_1_7_TYPES as readonly string[]).includes(t) &&
     t !== 'event_reverted' && // S-6.6.1
-    t !== 'game_end_requested', // S-6.7.1
+    t !== 'game_end_requested' && // S-6.7.1
+    t !== 'game_ended', // S-6.7.3
 );
 
 /** A type whose handler is a no-op in every phase, used to carry envelope tests. */

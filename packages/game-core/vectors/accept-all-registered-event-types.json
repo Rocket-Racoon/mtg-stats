@@ -2,7 +2,7 @@
   "format": 1,
   "kind": "reducer",
   "name": "accept-all-registered-event-types",
-  "description": "Every registered event type (4) is accepted in one legal log: game_created at seq 1, a lobby with five seats (one leaves, two swap), a deck and commanders, the start, a turn, then life_changed, player_conceded and player_eliminated with real payloads (4.5), a commander_damage of 4 from the partner commander 2:1 to seat 1 (4.6), poison_changed, counter_changed, commander_cast, monarch_set and initiative_set with real payloads (4.7: seat 4 becomes the monarch and seat 5 holds the initiative; when seat 4 concedes and seat 5 is declared out, the active seat 1 receives both), a group_drain of 2 by seat 2 with gain (4.8: seats 1, 4 and 5 lose 2 and seat 2 gains 6), and event_reverted of the last no-op event, and the 9 types whose handlers are still no-ops with an empty payload (they only advance last_seq). Update this vector when a handler story gives one of those types real behaviour.",
+  "description": "Every registered event type (4) is accepted in one legal log: game_created at seq 1, a lobby with five seats (one leaves, two swap), a deck and commanders, the start, a turn, then life_changed, player_conceded and player_eliminated with real payloads (4.5), a commander_damage of 4 from the partner commander 2:1 to seat 1 (4.6), poison_changed, counter_changed, commander_cast, monarch_set and initiative_set with real payloads (4.7: seat 4 becomes the monarch and seat 5 holds the initiative; when seat 4 concedes and seat 5 is declared out, the active seat 1 receives both), a group_drain of 2 by seat 2 with gain (4.8: seats 1, 4 and 5 lose 2 and seat 2 gains 6), and event_reverted of the last no-op event, game_ended confirms the requested draw (4.10), and the 8 types whose handlers are still no-ops with an empty payload (they only advance last_seq). Update this vector when a handler story gives one of those types real behaviour.",
   "game_id": "018f0000-0000-7000-8000-000000000001",
   "settings": {
     "starting_life": 30,
@@ -425,7 +425,18 @@
     {
       "event_id": "00000000-0000-4000-8000-000000000030",
       "type": "game_ended",
-      "payload": {},
+      "payload": {
+        "summary": {
+          "no_winner": true,
+          "round_count": 1,
+          "seats": [
+            { "seat": 1, "placement": 1, "result": "draw" },
+            { "seat": 2, "placement": 1, "result": "draw" },
+            { "seat": 4, "placement": 4, "result": "loss" },
+            { "seat": 5, "placement": 3, "result": "loss" }
+          ]
+        }
+      },
       "actor": {
         "kind": "player",
         "player_id": "018f0000-0000-7000-8000-0000000000a1"
@@ -473,7 +484,7 @@
     "state": {
       "v": 1,
       "game_id": "018f0000-0000-7000-8000-000000000001",
-      "phase": "ending",
+      "phase": "finished",
       "resume_phase": null,
       "settings": {
         "starting_life": 30,
@@ -577,7 +588,7 @@
         }
       ],
       "order": [2, 1, 4, 5],
-      "active_seat": 1,
+      "active_seat": null,
       "first_seat": 2,
       "turn": 2,
       "round": 1,

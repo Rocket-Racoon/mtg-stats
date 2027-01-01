@@ -105,9 +105,10 @@
     },
     {
       "event_id": "00000000-0000-4000-8000-000000000007",
-      "type": "game_ended",
+      "type": "game_end_requested",
       "payload": {
-        "summary": {}
+        "winner_seat": 1,
+        "win_condition": "combo"
       },
       "actor": {
         "kind": "player",
@@ -118,9 +119,48 @@
     },
     {
       "event_id": "00000000-0000-4000-8000-000000000008",
+      "type": "game_ended",
+      "payload": {
+        "summary": {
+          "no_winner": false,
+          "win_condition": "combo",
+          "round_count": 1,
+          "seats": [
+            {
+              "seat": 1,
+              "placement": 1,
+              "result": "win"
+            },
+            {
+              "seat": 2,
+              "placement": 2,
+              "result": "loss"
+            },
+            {
+              "seat": 3,
+              "placement": 2,
+              "result": "loss"
+            },
+            {
+              "seat": 4,
+              "placement": 2,
+              "result": "loss"
+            }
+          ]
+        }
+      },
+      "actor": {
+        "kind": "player",
+        "player_id": "018f0000-0000-7000-8000-0000000000a1"
+      },
+      "on_behalf_of_seat": null,
+      "v": 1
+    },
+    {
+      "event_id": "00000000-0000-4000-8000-000000000009",
       "type": "event_reverted",
       "payload": {
-        "target_seq": 7
+        "target_seq": 8
       },
       "actor": {
         "kind": "player",
@@ -132,7 +172,7 @@
   ],
   "expect": {
     "error": {
-      "index": 7,
+      "index": 8,
       "code": "not_revertible"
     }
   }

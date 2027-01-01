@@ -22,6 +22,7 @@ from app.games.services.events import (
 )
 from app.games.services.guest_access import GameActor
 from app.games.services.permissions import refusal, role_of
+from app.games.services.results import save_results
 from app.games.socket_schemas import Ack, Event, Reject
 
 _MAX_ECHOED_ID = 64
@@ -111,6 +112,8 @@ async def _submit(
                 await repository.remove_seat(session, game_id, result.event.payload["seat"])
             elif result.event.type == "game_started":
                 await _mark_decks_used(session, result.state)
+            elif result.event.type == "game_ended":
+                await save_results(session, game_id, result.state, result.event)
             after_commit(session, partial(hub.publish, room, event_message(result.event)))
         await session.commit()
     return Ack(event_id=result.event.event_id, seq=result.event.seq).model_dump()

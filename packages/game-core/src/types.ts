@@ -230,7 +230,15 @@ export interface EventPayloads {
     win_condition_note?: string | null;
     no_winner?: boolean | null;
   };
-  game_ended: { summary: Record<string, unknown> };
+  game_ended: {
+    summary: {
+      no_winner: boolean;
+      win_condition?: WinCondition | null;
+      win_condition_note?: string | null;
+      round_count: number;
+      seats: { seat: number; placement: number; result: 'win' | 'loss' | 'draw' }[];
+    };
+  };
   game_abandoned: { reason: AbandonReason };
   game_resumed: Record<string, never>;
   event_reverted: { target_seq: number };

@@ -9,12 +9,6 @@ export const KIND_LABEL: Record<DamageKind, string> = {
   drain: 'Drain',
 };
 
-/**
- * `drain` is registered in the event contract, but neither reducer has its handler yet (T-6.4.4.1),
- * so sending it would record an event that changes nothing. Turn this on with the handlers.
- */
-export const DRAIN_AVAILABLE = false;
-
 /** The largest amount of a `commander_damage`, and of a life change (CONTRACT.md 4.5, 4.6). */
 export const MAX_AMOUNT = 999;
 

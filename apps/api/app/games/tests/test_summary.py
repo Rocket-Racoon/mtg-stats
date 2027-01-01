@@ -85,6 +85,7 @@ def test_full_draw_shares_first_place_and_has_no_condition() -> None:
     [
         (("life_changed", {"seat": 2, "delta": -40}), "combat_damage"),
         (("group_drain", {"source_seat": 1, "amount": 40, "gain": False}), "life_drain"),
+        (("drain", {"source_seat": 1, "target_seat": 2, "amount": 40}), "life_drain"),
         (("poison_changed", {"seat": 2, "delta": 10}), "poison"),
         (
             (

@@ -2,6 +2,7 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react';
 
 export interface SeatMenuItem {
   label: string;
+  disabled?: boolean;
   /** `opener` is the menu button, which takes the focus back after a dialog. */
   onSelect: (opener: HTMLElement | null) => void;
 }
@@ -39,7 +40,9 @@ export function SeatMenu({ items }: { items: readonly SeatMenuItem[] }) {
             <button
               key={item.label}
               type="button"
+              aria-disabled={item.disabled}
               onClick={() => {
+                if (item.disabled) return;
                 setOpen(false);
                 item.onSelect(toggleRef.current);
               }}

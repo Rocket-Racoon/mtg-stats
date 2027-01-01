@@ -11,3 +11,5 @@ export { hasLoneSurrogate } from './unicode';
 export * from './sync-engine';
 export * from './delta-batcher';
 export * from './permissions';
+export * from './undo';
+export * from './describe-event';

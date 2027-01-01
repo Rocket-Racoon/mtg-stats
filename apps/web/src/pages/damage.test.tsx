@@ -92,7 +92,7 @@ describe('dragging', () => {
     expect(within(panel('Bo')).getByText(/Ana \(Atraxa\): 2/)).toBeInTheDocument();
   });
 
-  it('offers "Damage" and a not yet available "Drain" from the life total', async () => {
+  it('offers "Damage" and "Drain" from the life total', async () => {
     await open(table());
     await pointerDrag(lifeBadge(), 700);
     await drop();
@@ -100,10 +100,21 @@ describe('dragging', () => {
       within(dialog()).queryByRole('radio', { name: 'Commander damage' }),
     ).not.toBeInTheDocument();
     expect(radio('Damage')).toBeChecked();
-    expect(radio('Drain')).toBeDisabled();
+    expect(radio('Drain')).toBeEnabled();
     confirm();
     expect(submitted()).toEqual([
       { type: 'life_changed', payload: { seat: 3, delta: -1, source_seat: 1 } },
+    ]);
+  });
+
+  it('sends a drain from my seat to the target', async () => {
+    await open(table());
+    await pointerDrag(lifeBadge(), 700);
+    await drop();
+    fireEvent.click(radio('Drain'));
+    confirm();
+    expect(submitted()).toEqual([
+      { type: 'drain', payload: { source_seat: 1, target_seat: 3, amount: 1 } },
     ]);
   });
 

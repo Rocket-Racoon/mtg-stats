@@ -192,7 +192,7 @@ The registry is closed: a type that is not in this table is rejected with `unkno
 **Named by the stories** (the S-6.1.x and S-6.6.x acceptance criteria use these names):
 
 - `invalid_setting` (S-6.1.3, S-6.1.4, S-6.1.5, S-6.1.6). `settings_changed` outside `lobby`: `invalid_phase`.
-- `invalid_amount` (S-6.1.3 to S-6.1.7). `unknown_commander` for a commander index the source seat does not have (S-6.1.4). Both are enforced by `commander_damage` from S-6.1.4 (4.6). From S-6.1.5, `poison_changed`, `counter_changed` and `commander_cast` enforce `invalid_amount` (a `delta` that is zero or too large, a poison, counter or cast count that would leave 0 to 2^53 - 1, or a stored number that is not an integer, 4.7), and `commander_cast` enforces `unknown_commander` (4.7.3). From S-6.1.7, `group_drain` enforces `invalid_amount` (an `amount` outside 1 to 999, or a life that is not an integer or would leave the safe range, 4.8).
+- `invalid_amount` (S-6.1.3 to S-6.1.7). `unknown_commander` for a commander index the source seat does not have (S-6.1.4). Both are enforced by `commander_damage` from S-6.1.4 (4.6). From S-6.1.5, `poison_changed`, `counter_changed` and `commander_cast` enforce `invalid_amount` (a `delta` that is zero or too large, a poison, counter or cast count that would leave 0 to 2^53 - 1, or a stored number that is not an integer, 4.7), and `commander_cast` enforces `unknown_commander` (4.7.3). From S-6.1.7, `group_drain` enforces `invalid_amount` (an `amount` outside 1 to 999, or a life that is not an integer or would leave the safe range, 4.8). From S-6.4.4, `drain` enforces `invalid_amount` on the same terms (4.11).
 - `seat_eliminated` for an eliminated target or source (S-6.1.3, S-6.1.4, S-6.1.7). Enforced from S-6.1.3 by `life_changed`, `player_conceded` and `player_eliminated`, from S-6.1.4 by `commander_damage`, from S-6.1.5 by the five handlers of 4.7 and from S-6.1.7 by `group_drain`, for its source seat only (4.8: an eliminated opponent is skipped, not rejected); its place in the check order is fixed in 4.5.1.
 - `table_full` (`seat_joined` with 8 seats), `not_enough_players` (`game_started` with fewer than 2 seats), `invalid_phase` (for example `seat_moved` without `correction: true` in an active game), all S-6.1.6.
 - `game_closed`: any event other than `game_resumed` on a `finished` or `abandoned` game (S-6.2.9, S-6.3.3). Handler-level, introduced by later stories; no-op handlers do not check it.
@@ -219,7 +219,7 @@ These rules are part of the contract so that the later stories implement them wi
 
 ### 4.4 Lobby, seat and turn handlers (S-6.1.6)
 
-These nine handlers replace the no-ops. Everything else in section 4 is still a no-op, except the three handlers of S-6.1.3 (4.5), the one of S-6.1.4 (4.6), the five of S-6.1.5 (4.7) the one of S-6.1.7 (4.8) `game_end_requested` (4.9) and `game_ended` (4.10). They are pure (section 7): timestamps and random choices come in the payload.
+These nine handlers replace the no-ops. Everything else in section 4 is still a no-op, except the three handlers of S-6.1.3 (4.5), the one of S-6.1.4 (4.6), the five of S-6.1.5 (4.7) the one of S-6.1.7 (4.8), `drain` (4.11), `game_end_requested` (4.9) and `game_ended` (4.10). They are pure (section 7): timestamps and random choices come in the payload.
 
 #### 4.4.1 Rules shared by the nine handlers
 
@@ -395,7 +395,7 @@ Rows 7 to 13, 15 and 16 have eliminated seats. S-6.1.3 added vectors for them, b
 
 ### 4.5 Life, concession and elimination handlers (S-6.1.3)
 
-These three handlers replace the no-ops of `life_changed`, `player_conceded` and `player_eliminated`. They are pure (section 7). Every type of section 4 that 4.4, this section, 4.6, 4.7 and 4.8 do not name is still a no-op. The elimination bookkeeping is one routine (4.5.2) that the later stories call too.
+These three handlers replace the no-ops of `life_changed`, `player_conceded` and `player_eliminated`. They are pure (section 7). Every type of section 4 that 4.4, this section, 4.6, 4.7, 4.8 and 4.11 do not name is still a no-op. The elimination bookkeeping is one routine (4.5.2) that the later stories call too.
 
 #### 4.5.1 Rules shared by the three handlers
 
@@ -1166,7 +1166,7 @@ Only reducer vectors that pass validation count; a file that fails validation fa
 
 #### 8.4.1 Note for the handler stories
 
-A type that is covered only as an **applied prefix event of a rejecting vector** is run through its handler, but its effect is never asserted: the vector ends in an error and compares no state. While handlers are no-ops this does not matter. Once a handler gains behaviour, each registered type should also appear in at least one vector that expects a **state**, so that the handler's effect is pinned. The coverage rule of this section does not require it. The S-6.1.6, S-6.1.3, S-6.1.4, S-6.1.5 and S-6.1.7 types all do: `life_changed`, `player_conceded`, `player_eliminated`, `commander_damage`, `poison_changed`, `counter_changed`, `commander_cast`, `monarch_set`, `initiative_set` and `group_drain` have `accept-*` vectors with a state. The types that are still no-ops (8 of the 29) only have to be applied successfully by the `accept-all-registered-event-types*.json` vectors.
+A type that is covered only as an **applied prefix event of a rejecting vector** is run through its handler, but its effect is never asserted: the vector ends in an error and compares no state. While handlers are no-ops this does not matter. Once a handler gains behaviour, each registered type should also appear in at least one vector that expects a **state**, so that the handler's effect is pinned. The coverage rule of this section does not require it. The S-6.1.6, S-6.1.3, S-6.1.4, S-6.1.5, S-6.1.7 and S-6.4.4 types all do: `life_changed`, `player_conceded`, `player_eliminated`, `commander_damage`, `poison_changed`, `counter_changed`, `commander_cast`, `monarch_set`, `initiative_set`, `group_drain` and `drain` have `accept-*` vectors with a state. The types that are still no-ops (6 of the 29) only have to be applied successfully by the `accept-all-registered-event-types*.json` vectors.
 
 ### 8.5 Runners
 

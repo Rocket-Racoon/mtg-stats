@@ -83,6 +83,14 @@ async def save_version(
     return version
 
 
+async def mark_version_used(session: AsyncSession, version_id: UUID) -> None:
+    """Flag a version as used in a game, so its deck is archived rather than deleted (S-4.4.2).
+
+    ``games`` calls this when a game starts. An unknown id is ignored. Never commits.
+    """
+    await repository.set_versions_used(session, [version_id])
+
+
 async def replace_version_cards(
     session: AsyncSession, *, version_id: UUID, cards: Sequence[CardInput]
 ) -> DeckVersion:

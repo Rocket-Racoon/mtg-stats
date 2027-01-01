@@ -18,6 +18,7 @@ The server sets ``seq``, ``ts`` and ``actor``; whatever the client sent for them
 
 import logging
 import re
+import secrets
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -48,6 +49,8 @@ from app.games.models import GameEvent
 logger = logging.getLogger(__name__)
 
 _SERVER_SET_KEYS = ("seq", "ts", "actor")
+RANDOM_FIRST_SEAT_FLAG = "random_first_seat"
+"""``game_started`` payload flag: ``true`` asks the server to pick ``first_seat`` (S-6.2.6)."""
 
 
 class InvalidActorError(ValueError):
@@ -187,14 +190,26 @@ def _parse_event_id(value: Any) -> UUID | None:
     return None
 
 
+def _wants_random_seat(payload: Mapping[str, Any]) -> bool:
+    return payload.get(RANDOM_FIRST_SEAT_FLAG) is True
+
+
 def _client_payload(event_type: object, payload: Any) -> Any:
-    """The part of a payload the client decides: the server overwrites ``started_at``."""
+    """The part of a payload the client decides.
+
+    The server overwrites ``started_at``, and ``first_seat`` when a random one was asked for.
+    """
     if event_type == "game_started" and isinstance(payload, dict):
-        return {key: value for key, value in payload.items() if key != "started_at"}
+        server_set = {"started_at"}
+        if _wants_random_seat(payload):
+            server_set.add("first_seat")
+        return {key: value for key, value in payload.items() if key not in server_set}
     return payload
 
 
-def _server_envelope(submission: Any, *, seq: int, stamp: datetime, actor: Actor) -> Any:
+def _server_envelope(
+    submission: Any, *, seq: int, stamp: datetime, actor: Actor, state: GameState
+) -> Any:
     """``submission`` with the values the server owns; a non-object is left to the reducer."""
     if not isinstance(submission, dict):
         return submission
@@ -202,7 +217,12 @@ def _server_envelope(submission: Any, *, seq: int, stamp: datetime, actor: Actor
     envelope.update(seq=seq, ts=format_ts(stamp), actor=actor.model_dump(mode="json"))
     payload = envelope.get("payload")
     if envelope.get("type") == "game_started" and isinstance(payload, dict):
-        envelope["payload"] = {**payload, "started_at": format_ts(stamp)}  # CONTRACT.md 4.3
+        payload = {**payload, "started_at": format_ts(stamp)}  # CONTRACT.md 4.3
+        if _wants_random_seat(payload):
+            # An empty table has no seat to draw; the reducer then rejects seat 1.
+            seats = [seat.seat for seat in state.seats]
+            payload["first_seat"] = secrets.choice(seats) if seats else 1
+        envelope["payload"] = payload
     return envelope
 
 
@@ -299,6 +319,8 @@ async def append_event(
     ``loads_wire``). ``actor`` is who the server authenticated; the client's ``actor``, ``seq``
     and ``ts`` are replaced. ``now`` stamps ``ts`` (default: the current UTC time), and also the
     ``started_at`` of a ``game_started`` payload, which the server owns too (CONTRACT.md 4.3).
+    A ``game_started`` payload with ``random_first_seat: true`` gets its ``first_seat`` drawn
+    here from the seats at the table, with a secure RNG; one sent with it is replaced.
     ``authorize``, when given, decides under the game lock, against the same state the reducer
     will see, whether a new event may be submitted at all (a duplicate is answered without it).
 
@@ -375,7 +397,7 @@ async def append_event(
 
     seq = game.last_seq + 1
     stamp = _truncate_to_ms(now or datetime.now(UTC))
-    candidate = _server_envelope(submission, seq=seq, stamp=stamp, actor=actor)
+    candidate = _server_envelope(submission, seq=seq, stamp=stamp, actor=actor, state=state)
     if isinstance(candidate, dict) and candidate.get("type") == "event_reverted":
         reverted = await _revert(session, game_id, candidate)
         if isinstance(reverted, Rejected):

@@ -4,7 +4,14 @@ import { GAME_ID, make, seated } from './lobby.test.helpers';
 import { replay } from './reducer';
 import type { ClientMessage, ServerMessage } from './socket-messages';
 import { initialState } from './state';
-import { createSyncEngine, type Rejection, type TransportHandlers } from './sync-engine';
+import {
+  createSyncEngine,
+  type Rejection,
+  type TransportHandlers,
+  HISTORY_EVENTS,
+  RESEND_AFTER_MS,
+  SNAPSHOT_AFTER_EVENTS,
+} from './sync-engine';
 import type { EventEnvelope, GameState } from './types';
 
 /** A seeded PRNG, so a failing interleaving can be replayed. */
@@ -748,5 +755,89 @@ describe('reconnect and replay (S-6.3.6)', () => {
     a.advance(1);
 
     expect(a.snapshot.status).toBe('offline');
+  });
+});
+
+describe('history (S-6.6.3)', () => {
+  const seqs = (a: ReturnType<typeof client>) => a.snapshot.history.map((e) => e.seq);
+  const syncs = (a: ReturnType<typeof client>) => a.socket.sent.filter((m) => m.type === 'sync');
+
+  it('reads the events from before joining, once, and keeps them current', async () => {
+    const server = new FakeServer();
+    const a = client(server);
+    await a.join();
+    expect(seqs(a)).toEqual([]);
+
+    a.engine.loadHistory();
+    a.socket.deliver();
+    remote(server, -1);
+    a.socket.deliver();
+
+    expect(seqs(a)).toEqual([1, 2, 3, 4]);
+    expect(syncs(a)).toEqual([{ type: 'sync', since: 0 }]);
+  });
+
+  it('holds no history after a snapshot until it reaches the last event again', async () => {
+    const server = new FakeServer();
+    const a = client(server);
+    await a.join();
+    a.engine.loadHistory();
+    a.socket.deliver();
+    a.life(-2);
+    a.socket.toServer();
+    a.socket.drop(); // stored, but neither the ack nor the event arrived
+    server.sync = 'silent';
+    a.advance(500);
+    await a.open();
+    server.sync = 'replay';
+
+    a.advance(RESEND_AFTER_MS); // no replay came: the snapshot is taken
+
+    expect(a.snapshot.confirmed!.last_seq).toBe(4);
+    expect(a.snapshot.history).toEqual([]);
+    a.socket.deliver();
+    expect(a.snapshot.pendingCount).toBe(0);
+    expect(seqs(a)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('holds no history when more than 500 behind, then reads the latest again', async () => {
+    const server = new FakeServer();
+    const a = client(server);
+    await a.join();
+    a.engine.loadHistory();
+    a.socket.deliver();
+    a.socket.drop();
+    for (let i = 0; i < SNAPSHOT_AFTER_EVENTS + 1; i += 1) remote(server, i % 2 ? 1 : -1);
+    a.advance(500);
+    a.socket.handlers.onOpen();
+    await tick();
+    a.socket.toServer();
+    a.socket.toClient(); // the welcome, far ahead
+
+    const last = server.log.length;
+    expect(a.snapshot.confirmed!.last_seq).toBe(last);
+    expect(a.snapshot.history).toEqual([]);
+    a.socket.deliver();
+    expect(seqs(a)).toHaveLength(HISTORY_EVENTS);
+    expect(seqs(a).at(-1)).toBe(last);
+  });
+
+  it('reverts an event older than the welcome without reconnecting', async () => {
+    const server = new FakeServer();
+    const b = client(server);
+    await b.join();
+    remote(server, -5);
+    b.socket.deliver();
+    const a = client(server);
+    await a.join();
+    a.engine.loadHistory();
+    a.socket.deliver();
+
+    a.engine.submit({ type: 'event_reverted', payload: { target_seq: 4 } });
+    expect(lifeOf(a.snapshot.state, 2)).toBe(40);
+    a.socket.deliver();
+
+    expect(a.snapshot.confirmed!.reverted).toEqual([4]);
+    expect(a.sockets).toHaveLength(1);
   });
 });

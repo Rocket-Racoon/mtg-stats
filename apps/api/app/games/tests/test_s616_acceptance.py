@@ -1002,6 +1002,6 @@ def test_a_vector_named_for_one_of_the_nine_types_has_an_event_of_that_type() ->
     assert wrong == []
 
 
-def test_the_still_noop_types_are_the_9_without_a_handler() -> None:
-    assert len(NO_OP_TYPES) == 7
+def test_the_still_noop_types_are_the_6_without_a_handler() -> None:
+    assert len(NO_OP_TYPES) == 6
     assert len(S_6_1_6_TYPES) == 9

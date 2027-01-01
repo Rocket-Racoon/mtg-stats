@@ -34,6 +34,7 @@ const INITIAL: LiveGameData = {
   role: null,
   seat: null,
   presence: [],
+  history: [],
   rejection: null,
 };
 

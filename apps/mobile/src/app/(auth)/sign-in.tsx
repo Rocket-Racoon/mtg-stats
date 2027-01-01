@@ -10,6 +10,15 @@ import { useSessionStore } from '../../session/store';
 import { useSession } from '../../session/SessionProvider';
 import { requireValue } from '../../session/validation';
 
+/** A link can carry a malformed escape (`%E0`), on which `decodeURIComponent` throws. */
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 /**
  * Sign in with username and password (decision C1). On success the session store signs in; the
  * root navigator then moves to the pending deep link or the Play tab.
@@ -21,7 +30,7 @@ export default function SignIn() {
   // The code of a join link that led here, so a guest doesn't type it again.
   const pendingHref = useSessionStore((s) => s.pendingHref);
   const pendingCode = pendingHref?.startsWith('/join/')
-    ? decodeURIComponent(pendingHref.slice('/join/'.length))
+    ? safeDecode(pendingHref.slice('/join/'.length))
     : undefined;
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');

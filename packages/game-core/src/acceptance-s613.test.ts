@@ -487,12 +487,12 @@ describe('criterion 4: an eliminated seat takes no event, except a revert or a h
     monarch_set: { kind: 'seat_eliminated', payloads: [{ seat: 2 }], code: 'seat_eliminated' },
     initiative_set: { kind: 'seat_eliminated', payloads: [{ seat: 2 }], code: 'seat_eliminated' },
     drain: {
-      kind: 'pending',
+      kind: 'seat_eliminated',
       payloads: [
         { source_seat: 2, target_seat: 3, amount: 1 },
         { source_seat: 3, target_seat: 2, amount: 1 },
       ],
-      code: 'ok',
+      code: 'seat_eliminated',
     },
     // S-6.1.7 (4.8): an eliminated SOURCE is seat_eliminated, before the amount rule (the second
     // payload has a bad amount as well). An eliminated OPPONENT is not rejected: it is skipped, and

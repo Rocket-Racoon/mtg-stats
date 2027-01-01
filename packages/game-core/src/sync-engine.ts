@@ -7,9 +7,11 @@
  * section 7: the socket, the timers, the randomness and the token all come from the caller.
  */
 
+import { canonicalJson, type CanonicalValue } from './canonical-json';
 import { apply, replay } from './reducer';
 import type { ClientMessage, PresenceEntry, RoomRole, ServerMessage } from './socket-messages';
 import { SOCKET_CLOSE_CODES } from './socket-messages';
+import { initialState } from './state';
 import { SCHEMA_VERSION } from './types';
 import type {
   ApplyResult,
@@ -69,6 +71,9 @@ export const SILENCE_AFTER_MS = 35000;
 /** Further behind than this, the `welcome` snapshot is taken instead of a replay. */
 export const SNAPSHOT_AFTER_EVENTS = 500;
 
+/** How far back `loadHistory` reads: under the server's 500, so the reply is never a snapshot. */
+export const HISTORY_EVENTS = 400;
+
 const RECONNECT_BASE_MS = 500;
 const RECONNECT_MAX_MS = 10000;
 
@@ -96,6 +101,12 @@ export interface SyncSnapshot {
   state: GameState | null;
   /** The state the server has confirmed. */
   confirmed: GameState | null;
+  /**
+   * The stored events this client holds, as an unbroken run in `seq` order that ends at
+   * `confirmed.last_seq`; empty while that last event is not here. After `loadHistory` it reaches
+   * back `HISTORY_EVENTS` events.
+   */
+  history: readonly EventEnvelope[];
   pendingCount: number;
   role: RoomRole | null;
   seat: number | null;
@@ -117,6 +128,8 @@ export interface SyncEngine {
    * accept is not queued and its code is returned.
    */
   submit(event: LocalEvent): SubmitResult;
+  /** Ask the server for the events before this client joined, and keep them up to date. */
+  loadHistory(): void;
   getSnapshot(): SyncSnapshot;
   subscribe(listener: () => void): () => void;
   /** Server rejections of queued events, for a toast. */
@@ -141,6 +154,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     closeCode: null,
     state: null,
     confirmed: null,
+    history: [],
     pendingCount: 0,
     role: null,
     seat: null,
@@ -176,12 +190,59 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   /** The confirmed state cannot take a stored event: only a new snapshot repairs it. */
   let broken = false;
   let cancelSilence: (() => void) | null = null;
+  /** Every stored event seen, by seq. The log is append-only, so none ever goes stale. */
+  const known = new Map<number, EventEnvelope>();
+  let history: readonly EventEnvelope[] = [];
+  let wantHistory = false;
+  let historyAsked = false;
+  /** The whole log was already tried as the base since the last `welcome`. */
+  let rebaseTried = false;
+
+  const refreshHistory = () => {
+    // Nothing rather than a run that ends early: "the latest event" would be an older one.
+    const last = confirmed?.last_seq ?? 0;
+    const top = known.has(last) ? last : 0;
+    let low = top;
+    while (known.has(low - 1)) low -= 1;
+    const length = top === 0 ? 0 : top - low + 1;
+    if (history.length === length && history.at(-1)?.seq === (top || undefined)) return;
+    history = Array.from({ length }, (_, i) => known.get(low + i)!);
+  };
+
+  /**
+   * With the whole log in hand, fold from the start instead of from the `welcome` snapshot, so a
+   * revert of anything older than the snapshot applies here too, without a new `welcome`.
+   */
+  const rebase = () => {
+    if (rebaseTried || confirmed === null || base === null || base.last_seq === 0) return;
+    if (history[0]?.seq !== 1 || history.at(-1)!.seq !== confirmed.last_seq) return;
+    rebaseTried = true;
+    const start = initialState(gameId);
+    const result = replay(start, history);
+    const json = (state: GameState) => canonicalJson(state as unknown as CanonicalValue);
+    if (!result.ok || json(result.state) !== json(confirmed)) return;
+    base = start;
+    log = [...history];
+  };
+
+  const requestHistory = () => {
+    if (!wantHistory || historyAsked || !authed || catchUp !== null) return;
+    if (connection === null || confirmed === null) return;
+    let missing = Math.max(1, confirmed.last_seq - HISTORY_EVENTS + 1);
+    while (missing <= confirmed.last_seq && known.has(missing)) missing += 1;
+    if (missing > confirmed.last_seq) return;
+    historyAsked = true;
+    connection.send({ type: 'sync', since: missing - 1 });
+  };
 
   const publish = (change: Partial<SyncSnapshot> = {}) => {
+    refreshHistory();
+    rebase();
     snapshot = {
       ...snapshot,
       ...change,
       confirmed,
+      history,
       state: displayed(),
       pendingCount: pending.length,
     };
@@ -245,6 +306,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     cancelGap?.();
     cancelGap = null;
     gapAsked = false;
+    historyAsked = false;
     endCatchUp();
   };
 
@@ -299,6 +361,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     const result = step(confirmed!, log, event);
     if (!result.ok) return false;
     log.push(event);
+    known.set(event.seq!, event);
     confirmed = result.state;
     return true;
   };
@@ -354,6 +417,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     if (!authed) return;
     for (const entry of pending) if (entry.seq === null) send(entry);
     publish({ status: 'online', role: welcome.role, seat: welcome.seat });
+    requestHistory();
   };
 
   // Known limitation: a snapshot does not say which event_ids it holds, so an event stored before
@@ -364,6 +428,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     confirmed = welcome.state;
     log = [];
     broken = false;
+    rebaseTried = false;
     for (const seq of future.keys()) if (seq <= welcome.last_seq) future.delete(seq);
     resume(welcome);
   };
@@ -382,6 +447,8 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     gapAsked = false;
     endCatchUp();
     const behind = confirmed === null ? 0 : message.last_seq - confirmed.last_seq;
+    // Not for the same `last_seq` again, so a server that only answers snapshots cannot loop.
+    if (behind !== 0) historyAsked = false;
     if (snapshotReply || broken || behind <= 0 || behind > SNAPSHOT_AFTER_EVENTS) {
       adopt(message);
       return;
@@ -420,6 +487,10 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
         const own = pending.find((entry) => entry.eventId === event.event_id);
         if (confirmed !== null && event.seq <= confirmed.last_seq) {
           if (own) remove(own);
+          known.set(event.seq, event);
+          // A replay of old events is published once, when it closes the gap.
+          const closes = event.seq === confirmed.last_seq || known.has(event.seq + 1);
+          if (!own && !closes) return;
         } else {
           if (own) markStored(own, event.seq);
           future.set(event.seq, event);
@@ -522,6 +593,11 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
 
     connectionLost() {
       if (!stopped && connection !== null) reconnectLater();
+    },
+
+    loadHistory() {
+      wantHistory = true;
+      requestHistory();
     },
 
     submit(local) {

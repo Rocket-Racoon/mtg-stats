@@ -1133,8 +1133,8 @@ describe('vector coverage of the nine handlers (8.4.1)', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('the types that are still no-ops are the 7 without a handler', () => {
-    expect(NO_OP_TYPES).toHaveLength(7);
+  it('the types that are still no-ops are the 6 without a handler', () => {
+    expect(NO_OP_TYPES).toHaveLength(6);
     expect(S_6_1_6_TYPES).toHaveLength(9);
   });
 });

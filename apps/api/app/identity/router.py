@@ -184,6 +184,7 @@ async def me(user: CurrentUserDep, session: SessionDep) -> MeResponse:
         username=info.username,
         display_name=info.display_name,
         is_site_admin=info.is_site_admin,
+        player_id=info.player_id,
     )
 
 

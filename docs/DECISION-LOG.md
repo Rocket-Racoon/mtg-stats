@@ -59,6 +59,7 @@ Added here as they happen.
 | R36 | 2027-01-01 | A `sync` whose `since` is ahead of the server answers with a snapshot, and a socket write that fails or times out closes the connection (1001) so the client reconnects (S-6.3.6). | The story does not cover either case; a silent hole would leave a table stale. |
 | R37 | 2027-01-01 | `seat_joined` and `seat_left` cannot be undone; reverted events still count towards the 10-event window, reverts do not (S-6.6.2). | Seats are written outside the reducer, so reverting the event would not move the row. |
 | R38 | 2027-01-01 | A seated host may undo an event within the game window or within their own last 10 (S-6.6.2). | The host is also a player, and D2 gives each player their own last 10. |
+| R39 | 2027-01-01 | Work on Phase 1 only from now on (owner instruction): finish the web table, then cards, decks, validation and brackets, with the mobile screens alongside. | 132 Phase 1 stories were open; they will not all close today. |
 
 ## Mistakes
 

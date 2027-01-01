@@ -45,6 +45,7 @@ Added here as they happen.
 | R22 | 2027-01-01 | The game socket refuses event types the reducer does not handle yet. | Their payloads are unchecked; a later handler could reject stored events and stop a game from rebuilding. |
 | R23 | 2027-01-01 | A `group_drain` with no opponent left is valid and changes only the sequence number; `gain` is required. | Matches the contract written with the story (§4.8). |
 | R24 | 2027-01-01 | Accept both Scryfall bulk-data shapes; the live files are now gzipped JSON Lines (S-3.1.3, S-3.1.4). | Checked against the live API: `download_uri` and `size` are gone, so the criterion as written would fail every run. |
+| R25 | 2027-01-01 | Joining by code with the name of an existing guest returns 409 `player_name_taken`; the guest player is not reused (S-6.2.2). | Anyone with the code could otherwise play as someone else. A way for the host to seat an existing guest is still needed. |
 
 ## Mistakes
 

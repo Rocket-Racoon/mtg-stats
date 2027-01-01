@@ -281,8 +281,9 @@ Each row is a need from the backlog that would otherwise require an upward call.
   - An architecture test (`tests/architecture/test_game_events_append_only.py`) allows only `games/models.py`, `games/repository.py` and `games/services/events.py` to name the table or its model. Every other reader goes through `games.services`.
   - The foreign keys from `game_events` to `games` and from `games` to `playgroups` do not cascade, so playgroup deletion (S-2.6.3) deletes the events first, then the games, then the playgroup.
 - **Messages**:
-  - Client to server: `auth`, `submit`, `sync`.
-  - Server to client: `welcome`, `ack`, `reject`, `event`, `auth_expired`, `error`.
+  - Client to server: `auth`, `pong`, `submit`, `sync`.
+  - Server to client: `welcome`, `presence`, `ping`, `ack`, `reject`, `event`, `auth_expired`, `error`.
+  - The shapes are in `packages/game-core/CONTRACT.md` section 9. `submit`, `sync`, `ack`, `reject` and `event` are served from S-6.3.3.
 
 ### 6.2 Flow
 
@@ -297,21 +298,21 @@ sequenceDiagram
   C->>A: auth {token} within 5 s
   A-->>C: welcome {role, seat, state, last_seq}
   C->>C: apply event optimistically (game-core)
-  C->>A: submit {event_id, type, payload}
+  C->>A: submit {event: {event_id, type, payload}}
   A->>A: authorize (trust mode, role), reduce (Python core)
   A->>DB: one transaction - append event at last_seq+1, update state
   A-->>C: ack {event_id, seq}
   A->>R: publish game:{id} (only after commit)
-  R-->>O: event {seq, ...}
+  R-->>O: event {event: {seq, ...}}
   O->>O: apply in seq order, send sync {since} on a gap
 ```
 
 - **Rejections** reply `reject {event_id, code}`; nothing is stored or broadcast. A duplicate `event_id` returns the original `ack`.
 - **Ordering**: clients apply events in strictly increasing `seq`. A gap triggers `sync {since}`. A client more than 500 events behind gets a snapshot instead.
 - **Reconnect**: back off at 0.5, 1, 2 and 4 s, capped at 10 s, with jitter. After reconnecting, the client sends `sync`, then resends its pending local events with their original `event_id`s.
-- **Heartbeat**: a ping every 15 s; a socket that misses replies for 30 s is closed.
+- **Heartbeat**: the server sends a `ping` message every 15 s and the client answers `pong`; a socket that is silent for 30 s is closed.
 - **Token expiry**: when the access token expires mid-game, the server sends `auth_expired` and refuses events. The client must re-authenticate within 30 s, or the socket closes with 4401.
-- **Close codes**: 4401 means unauthenticated or auth expired, 4403 means not allowed in this game, 4404 means unknown game.
+- **Close codes**: 4401 means unauthenticated or auth expired, 4403 means not allowed in this game, 4404 means unknown game. The server also closes with 1001 (heartbeat lost), 1003 (binary frame), 1009 (message over 64 KiB) and 1011 (unexpected error).
 - **Trust modes** (D1): in `casual`, any seated player may change any seat. In `strict`, a player changes only their own seat and events they are the source of, and the host may change anything. Only the host can change settings, start, end, abandon or resume, correct seats or switch the control mode.
 - **Fan-out** goes through Redis even with a single production instance. This keeps several uvicorn workers safe and is covered by the multi-process soak test (S-6.3.4).
 

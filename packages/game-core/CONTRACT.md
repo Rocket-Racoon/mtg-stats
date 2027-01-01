@@ -1128,3 +1128,61 @@ A type that is covered only as an **applied prefix event of a rejecting vector**
 The shared conformance corpus for the validator and the coverage rule is `packages/game-core/vector-cases/` (format in its `README.md`): the TypeScript and Python suites both run every case there and must return exactly the messages it lists. A case states one list of messages (there are no alternative readings), and a suite fails if a case carries `alternatives` or `gap`.
 
 Reducer vectors are named `accept-*` (the events are accepted and the final state is compared) and `reject-*` (one event is rejected with a given code). They cover every envelope and payload rule of sections 2 and 6.2, including the check order (`reject-precedence-*`). `canonical-json*.json` hold the serializer cases, `initial-state*.json` the initial state, and `canonical-json-game-state.json` realistic full states as serialization cases (seats cannot be built through no-op handlers). `accept-all-registered-event-types*.json` apply every registered type in one legal log (a lobby with seats, the start, then the types whose handlers are still no-ops), which satisfies the coverage rule of 8.4. When handlers gain behaviour, such a vector must still apply every type successfully, or the coverage rule fails. The S-6.1.6 vectors are named `accept-<event type>-*` and `reject-<event type>-*` with the type's underscores written as hyphens (`accept-seat-moved-*`, `reject-game-started-*`); each one starts from an empty lobby and builds its seats with `seat_joined`. The S-6.1.3 vectors follow the same naming (`accept-life-changed-*`, `reject-player-conceded-*`, 4.5.6). The S-6.1.4 vectors follow the same naming (`accept-commander-damage-*`, `reject-commander-damage-*`, 4.6), and so do the S-6.1.5 vectors (`accept-poison-changed-*`, `reject-counter-changed-*`, `accept-commander-cast-*`, `accept-monarch-set-*`, `accept-initiative-set-*`, 4.7), with `accept-hand-off-*` for the hand-off of 4.5.2, and so do the S-6.1.7 vectors (`accept-group-drain-*`, `reject-group-drain-*`, 4.8). `accept-all-registered-event-types*.json` give `life_changed`, `player_conceded`, `player_eliminated`, `commander_damage`, `poison_changed`, `counter_changed`, `commander_cast`, `monarch_set`, `initiative_set` and `group_drain` real payloads, revert the last no-op event with `event_reverted`, and apply the 9 other types that are still no-ops with an empty payload.
+
+## 9. Game socket messages
+
+Story: S-6.3.2 (`auth`, `welcome`, `presence`, the heartbeat, `auth_expired`, `error`, close codes). `submit`, `sync`, `ack`, `reject` and `event` are **served from S-6.3.3**: until then the server answers `submit` and `sync` with `error {code: "unknown_message_type"}`. The TypeScript types are in `src/socket-messages.ts`. These messages are not part of the event log and do not affect `v`.
+
+### 9.1 Framing and handshake
+
+- The endpoint is `/ws/games/{game_id}`, outside `/api/v1`. Every message is a text frame holding one JSON object with a string `type`. A client message is read as in 5.6 and MUST NOT exceed 64 KiB of UTF-8.
+- The client MUST send `auth` as its first message, within 5 s. The token travels in the message, never in the URL.
+- The server answers with `welcome`, then sends `presence` to everyone in the room, the new client included.
+- **Heartbeat**: the server sends `ping` every 15 s and the client answers `pong`. Any client message counts as a sign of life; 30 s without one closes the socket.
+- **Expiry**: when the token expires, the server sends `auth_expired` and refuses every message except `auth` and `pong`. The client has 30 s to send `auth` with a fresh token for the same user or guest. The server answers with a new `welcome`.
+
+### 9.2 Client to server
+
+| type     | Other keys                         | Notes                                     |
+| -------- | ---------------------------------- | ----------------------------------------- |
+| `auth`   | `token`                            | A user access token or a guest token.     |
+| `pong`   | none                               | The answer to `ping`.                     |
+| `submit` | `event: {event_id, type, payload}` | Served from S-6.3.3.                      |
+| `sync`   | `since`                            | The last `seq` held. Served from S-6.3.3. |
+
+The event of `submit` is nested because its `type` (section 4) would otherwise collide with the message's `type`.
+
+### 9.3 Server to client
+
+| type           | Other keys                          | Notes                                                                                                     |
+| -------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `welcome`      | `role`, `seat`, `state`, `last_seq` | `role` is `host`, `player` or `spectator`; `seat` may be `null`. `state` (section 3) is as of `last_seq`. |
+| `presence`     | `connected`                         | Array of `{player_id, role, seat}`, one per distinct entry.                                               |
+| `ping`         | none                                | Answer with `pong`.                                                                                       |
+| `auth_expired` | none                                | Send `auth` again within 30 s.                                                                            |
+| `error`        | `code`                              | See 9.4. The socket stays open.                                                                           |
+| `ack`          | `event_id`, `seq`                   | The event is stored. A resent `event_id` gets the original `ack`. Served from S-6.3.3.                    |
+| `reject`       | `event_id`, `code`                  | A code of 6.2 or 6.3. Nothing is stored or broadcast. Served from S-6.3.3.                                |
+| `event`        | `event`                             | A stored envelope (section 2), with `seq` and `ts`. Served from S-6.3.3.                                  |
+
+The `spectator` role is not granted until S-6.8.1. Clients apply events in strictly increasing `seq` and send `sync {since}` on a gap; the answer to a client more than 500 events behind is a snapshot, whose message shape S-6.3.3 or a later story defines.
+
+### 9.4 Error codes
+
+| code                   | Meaning                                                |
+| ---------------------- | ------------------------------------------------------ |
+| `invalid_message`      | The text is not a JSON object with a string `type`.    |
+| `unknown_message_type` | The server has no handler for the `type`.              |
+| `auth_expired`         | The message was refused because the token has expired. |
+
+### 9.5 Close codes
+
+| code | Meaning                                                                                                                                   |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1001 | The client stopped answering the heartbeat.                                                                                               |
+| 1003 | A binary frame.                                                                                                                           |
+| 1009 | A message over 64 KiB.                                                                                                                    |
+| 1011 | An unexpected server error.                                                                                                               |
+| 4401 | No valid `auth` in time (including a first message that is not `auth`), a bad token, or an expired token not renewed in the grace period. |
+| 4403 | Not allowed in this game, a guest token for another game, or a re-`auth` as someone else.                                                 |
+| 4404 | Unknown game.                                                                                                                             |

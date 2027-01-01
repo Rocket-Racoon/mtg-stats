@@ -330,6 +330,15 @@ async def append_event(
             repository.save_snapshot(
                 game, state=outcome.state.to_json_value(), last_seq=seq, now=stamp
             )
+            settings = outcome.state.settings
+            repository.sync_state_columns(
+                game,
+                status=outcome.state.phase,
+                starting_life=settings.starting_life,
+                commander_damage_threshold=settings.commander_damage_threshold,
+                poison_threshold=settings.poison_threshold,
+                trust_mode=settings.trust_mode,
+            )
             row = await repository.append(
                 session,
                 game_id=game_id,

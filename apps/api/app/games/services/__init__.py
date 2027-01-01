@@ -1,7 +1,8 @@
 """Public interface of the ``games`` domain; other code imports only from here.
 
 This is the pure game core (S-6.1.1): the reducer, the contract models and canonical JSON, and
-the event log (S-6.3.1): :func:`append_event` and the read functions, and
+the event log (S-6.3.1): :func:`append_event` and the read functions, :func:`create_game`
+(S-6.2.1), and
 :func:`rebuild_state` (S-6.3.8), which repairs the snapshot from the log.
 """
 
@@ -33,6 +34,7 @@ from app.games.core import (
     reduce,
     replay,
 )
+from app.games.services.create import GameInfo, GameStatus, SeatInfo, create_game
 from app.games.services.events import (
     Appended,
     AppendResult,
@@ -68,8 +70,10 @@ __all__ = [
     "Commander",
     "EventEnvelope",
     "EventRejectedError",
+    "GameInfo",
     "GameLogCorruptError",
     "GameState",
+    "GameStatus",
     "InvalidActorError",
     "LogGapError",
     "RebuildError",
@@ -80,6 +84,7 @@ __all__ = [
     "ReplayOk",
     "ReplayResult",
     "Seat",
+    "SeatInfo",
     "Settings",
     "StoredEvent",
     "WireParseError",
@@ -87,6 +92,7 @@ __all__ = [
     "apply",
     "canonical_bytes",
     "canonical_json",
+    "create_game",
     "format_ts",
     "get_event",
     "get_snapshot",

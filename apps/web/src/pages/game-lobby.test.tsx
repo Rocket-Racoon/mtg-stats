@@ -269,6 +269,37 @@ describe('start', () => {
     expect(router.state.location.pathname).toBe(`${PATH}/table`);
   });
 
+  it('does not move a removed player to the table', async () => {
+    const { router, socket } = await open(lobby(seat(1, 'Ana'), seat(2, 'Gus'), seat(3, 'Cy')), {
+      role: 'player',
+      mySeat: 2,
+    });
+    store(socket, 4, 'seat_left', { seat: 2 });
+    store(socket, 5, 'game_started', { first_seat: 1, started_at: '2026-01-01T00:00:00.000Z' });
+    expect(screen.getByText("You're no longer at this table.")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(PATH);
+  });
+
+  it('keeps the dialog closed once there are enough players again', async () => {
+    const user = userEvent.setup();
+    const { socket } = await open(two());
+    await openDialog(user);
+    store(socket, 4, 'seat_left', { seat: 2 });
+    store(socket, 5, 'seat_joined', { seat: 2, player_id: 'p3', name: 'Cy' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('does not pass the choice on to whoever takes the chosen seat', async () => {
+    const user = userEvent.setup();
+    const { socket } = await open(lobby(seat(1, 'Ana'), seat(2, 'Gus'), seat(3, 'Bo')));
+    const dialog = await openDialog(user);
+    await user.click(dialog.getByRole('radio', { name: 'Gus' }));
+    store(socket, 4, 'seat_left', { seat: 2 });
+    store(socket, 5, 'seat_joined', { seat: 2, player_id: 'p4', name: 'Cy' });
+    expect(dialog.getByRole('radio', { name: 'Random' })).toBeChecked();
+    expect(dialog.getByRole('radio', { name: 'Cy' })).not.toBeChecked();
+  });
+
   it('stays in the lobby of a running game, with a link to the table', async () => {
     const { router } = await open({
       ...two(),

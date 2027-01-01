@@ -52,6 +52,8 @@ export function LiveLobby({
   onRemoveSeat?: (() => void) | undefined;
 }) {
   const [confirming, setConfirming] = useState(false);
+  /** The guest's own seat, while "Leave" waits for a confirmation. */
+  const [leaving, setLeaving] = useState<number | null>(null);
   const live = useLiveGame(gameId, guestToken);
   const { submit, rejection, dismissRejection } = live;
   const navigate = useNavigate();
@@ -88,12 +90,14 @@ export function LiveLobby({
   // of a running game (coming back from the table) stays.
   const waited = useRef(false);
   useEffect(() => {
-    if (phase === 'lobby') waited.current = true;
+    // Someone removed while waiting has no seat at the table.
+    if (removed) waited.current = false;
+    else if (phase === 'lobby') waited.current = true;
     else if (phase === 'active' && waited.current) {
       waited.current = false;
       void navigate(tablePath, { state: { code } });
     }
-  }, [phase, navigate, tablePath, code]);
+  }, [phase, removed, navigate, tablePath, code]);
 
   useEffect(() => {
     if (!rejection) return;
@@ -129,7 +133,9 @@ export function LiveLobby({
       }
       canRemove={(seat) => inLobby && (isHost || isMine(seat))}
       onRemove={(seat) => {
-        send({ type: 'seat_left', payload: { seat } });
+        // A guest who leaves can't get their name back, so ask first.
+        if (guestToken && seats.some((s) => s.seat === seat && isMine(s))) setLeaving(seat);
+        else send({ type: 'seat_left', payload: { seat } });
       }}
     />
   );
@@ -203,6 +209,21 @@ export function LiveLobby({
           }}
         >
           <p>This device can&apos;t get back to the seat afterwards. The seat stays in the game.</p>
+        </ConfirmDialog>
+      ) : null}
+      {leaving !== null && inLobby ? (
+        <ConfirmDialog
+          title="Leave the game?"
+          confirmLabel="Leave game"
+          onConfirm={() => {
+            setLeaving(null);
+            send({ type: 'seat_left', payload: { seat: leaving } });
+          }}
+          onCancel={() => {
+            setLeaving(null);
+          }}
+        >
+          <p>Your seat is removed for everyone.</p>
         </ConfirmDialog>
       ) : null}
       {over && onLeave ? (

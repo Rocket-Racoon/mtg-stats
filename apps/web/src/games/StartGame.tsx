@@ -18,14 +18,18 @@ export function StartGame({
   onStart: (first: FirstPlayer) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [choice, setChoice] = useState<FirstPlayer>('random');
+  // By player: a seat number is reused when someone leaves and another joins.
+  const [choice, setChoice] = useState('random');
   const enough = seats.length >= MIN_SEATS;
+  // A dialog closed for lack of players must not come back by itself.
+  if (open && !enough) setOpen(false);
+  const keyOf = (seat: Seat) => seat.player_id ?? `seat-${String(seat.seat)}`;
   // The chosen player may have left while the dialog was open.
-  const first = seats.some((seat) => seat.seat === choice) ? choice : 'random';
+  const chosen = seats.find((seat) => keyOf(seat) === choice);
   const noDeck = seats.filter((seat) => seat.deck_version_id === null);
-  const options: { value: FirstPlayer; label: string }[] = [
+  const options = [
     { value: 'random', label: 'Random' },
-    ...seats.map((seat) => ({ value: seat.seat, label: seat.name })),
+    ...seats.map((seat) => ({ value: keyOf(seat), label: seat.name })),
   ];
 
   if (starting) return <p role="status">Starting the game…</p>;
@@ -49,7 +53,7 @@ export function StartGame({
           confirmLabel="Start"
           onConfirm={() => {
             setOpen(false);
-            onStart(first);
+            onStart(chosen?.seat ?? 'random');
           }}
           onCancel={() => {
             setOpen(false);
@@ -62,7 +66,7 @@ export function StartGame({
                 <input
                   type="radio"
                   name="first_player"
-                  checked={first === value}
+                  checked={(chosen ? choice : 'random') === value}
                   onChange={() => {
                     setChoice(value);
                   }}

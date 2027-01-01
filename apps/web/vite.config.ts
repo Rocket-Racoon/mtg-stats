@@ -43,7 +43,12 @@ export default defineConfig(({ command, mode }) => {
       __APP_VERSION__: JSON.stringify(pkg.version),
     },
     appType: 'spa',
-    server: { port: 5173, strictPort: true },
+    server: {
+      port: 5173,
+      strictPort: true,
+      // The game socket lives at /ws on the API's origin, outside /api/v1 (S-6.3.2).
+      proxy: { '/ws/': { target: new URL(apiBaseUrl, DEV_API_BASE_URL).origin, ws: true } },
+    },
     test: {
       include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.ts'],
       // Playwright specs live in e2e/ and run with `pnpm e2e`, never under vitest (S-1.8.5).

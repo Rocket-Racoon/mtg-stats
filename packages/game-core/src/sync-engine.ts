@@ -102,8 +102,9 @@ export interface SyncSnapshot {
   /** The state the server has confirmed. */
   confirmed: GameState | null;
   /**
-   * The stored events this client holds, as an unbroken run in `seq` order up to `confirmed`.
-   * After `loadHistory` it reaches back `HISTORY_EVENTS` events.
+   * The stored events this client holds, as an unbroken run in `seq` order that ends at
+   * `confirmed.last_seq`; empty while that last event is not here. After `loadHistory` it reaches
+   * back `HISTORY_EVENTS` events.
    */
   history: readonly EventEnvelope[];
   pendingCount: number;
@@ -198,8 +199,9 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   let rebaseTried = false;
 
   const refreshHistory = () => {
-    let top = confirmed?.last_seq ?? 0;
-    while (top > 0 && !known.has(top)) top -= 1;
+    // Nothing rather than a run that ends early: "the latest event" would be an older one.
+    const last = confirmed?.last_seq ?? 0;
+    const top = known.has(last) ? last : 0;
     let low = top;
     while (known.has(low - 1)) low -= 1;
     const length = top === 0 ? 0 : top - low + 1;

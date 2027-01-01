@@ -68,6 +68,13 @@ describe('Undo', () => {
     expect(submitted()).toHaveLength(1);
   });
 
+  it.each(['lobby', 'ending', 'finished'] as const)('ignores Ctrl+Z in phase %s', async (phase) => {
+    await open(game({ last_seq: 0, phase }), 'host', 2);
+    play(2);
+    ctrlZ();
+    expect(submitted()).toEqual([]);
+  });
+
   it('ignores a held key', async () => {
     await openWith(2);
     ctrlZ({ repeat: true });

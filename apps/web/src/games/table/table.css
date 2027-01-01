@@ -488,7 +488,7 @@ button.seat-life {
 
 /* The button's place and the note's line are kept, so a revert does not move any row. */
 .recent-actions li {
-  min-height: 3.25rem;
+  min-height: 3.3125rem;
   display: flex;
   align-items: center;
   gap: 0.5rem;

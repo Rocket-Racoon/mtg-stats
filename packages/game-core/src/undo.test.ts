@@ -22,6 +22,9 @@ const state = (extra: Partial<GameState> = {}): GameState => ({
   phase: 'active',
   ...extra,
 });
+/** The state at the end of `log`. */
+const after = (log: EventEnvelope[], extra: Partial<GameState> = {}) =>
+  state({ last_seq: log.at(-1)!.seq!, ...extra });
 const player = { role: 'player' as const, playerId: 'p1' };
 const host = { role: 'host' as const, playerId: 'h' };
 
@@ -29,27 +32,27 @@ describe('canRevert', () => {
   const own = Array.from({ length: 11 }, (_, i) => life(i + 1));
 
   it('allows a player their own 10 most recent events and not the 11th', () => {
-    expect(canRevert(state(), own, player, 2)).toBe(true);
-    expect(canRevert(state(), own, player, 1)).toBe(false);
+    expect(canRevert(after(own), own, player, 2)).toBe(true);
+    expect(canRevert(after(own), own, player, 1)).toBe(false);
   });
 
   it("refuses another player's event to a player, and allows it to the host", () => {
     const log = [life(1, 'p2')];
-    expect(canRevert(state(), log, player, 1)).toBe(false);
-    expect(canRevert(state(), log, host, 1)).toBe(true);
+    expect(canRevert(after(log), log, player, 1)).toBe(false);
+    expect(canRevert(after(log), log, host, 1)).toBe(true);
   });
 
   it("allows the host the game's last 10, and their own last 10 beyond them", () => {
     const log = [life(1, 'h'), ...Array.from({ length: 11 }, (_, i) => life(i + 2, 'p2'))];
-    expect(canRevert(state(), log, host, 1)).toBe(true);
-    expect(canRevert(state(), log, host, 2)).toBe(false);
-    expect(canRevert(state(), log, host, 3)).toBe(true);
+    expect(canRevert(after(log), log, host, 1)).toBe(true);
+    expect(canRevert(after(log), log, host, 2)).toBe(false);
+    expect(canRevert(after(log), log, host, 3)).toBe(true);
   });
 
   it('judges a redo as the original event', () => {
     const log = [life(1, 'p2'), event(2, 'event_reverted', { target_seq: 1 }, 'p1')];
-    expect(canRevert(state({ reverted: [1] }), log, player, 2)).toBe(false);
-    expect(canRevert(state({ reverted: [1] }), log, host, 2)).toBe(true);
+    expect(canRevert(after(log, { reverted: [1] }), log, player, 2)).toBe(false);
+    expect(canRevert(after(log, { reverted: [1] }), log, host, 2)).toBe(true);
   });
 
   it('refuses seat rows, what set the game up, reverted events and closed games', () => {
@@ -59,18 +62,30 @@ describe('canRevert', () => {
       event(3, 'seat_left', { seat: 2 }),
       life(4),
     ];
-    for (const seq of [1, 2, 3]) expect(canRevert(state(), log, host, seq)).toBe(false);
-    expect(canRevert(state({ reverted: [4] }), log, host, 4)).toBe(false);
-    expect(canRevert(state({ phase: 'finished' }), log, host, 4)).toBe(false);
-    expect(canRevert(state(), log, { role: 'spectator', playerId: 'p1' }, 4)).toBe(false);
+    for (const seq of [1, 2, 3]) expect(canRevert(after(log), log, host, seq)).toBe(false);
+    expect(canRevert(after(log, { reverted: [4] }), log, host, 4)).toBe(false);
+    expect(canRevert(after(log, { phase: 'finished' }), log, host, 4)).toBe(false);
+    expect(canRevert(after(log), log, { role: 'spectator', playerId: 'p1' }, 4)).toBe(false);
   });
 });
 
 describe('undoTarget', () => {
   it("is the caller's latest event still in effect, never a revert or another's", () => {
     const log = [life(1), life(2), event(3, 'event_reverted', { target_seq: 2 }), life(4, 'p2')];
-    expect(undoTarget(state({ reverted: [2] }), log, player)).toBe(1);
-    expect(undoTarget(state(), [life(1, 'p2')], player)).toBeNull();
+    expect(undoTarget(after(log, { reverted: [2] }), log, player)).toBe(1);
+    const others = [life(1, 'p2')];
+    expect(undoTarget(after(others), others, player)).toBeNull();
+  });
+});
+
+describe('a history that does not reach the state', () => {
+  it.each([
+    ['ends early', [life(1), life(2)]],
+    ['is empty', []],
+  ])('offers nothing when it %s', (_, log) => {
+    const ahead = state({ last_seq: 3 });
+    expect(undoTarget(ahead, log, player)).toBeNull();
+    expect(canRevert(ahead, log, host, 2)).toBe(false);
   });
 });
 

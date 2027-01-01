@@ -45,10 +45,12 @@ export function useUndo(
     if (!discardPending() && target !== null) revert(target);
   }, [target, revert]);
 
+  // The shortcut is for play only; the button covers the rest.
+  const phase = confirmed?.phase;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
-      if (event.key.toLowerCase() !== 'z' || dialogOpen) return;
+      if (event.key.toLowerCase() !== 'z' || dialogOpen || phase !== 'active') return;
       // A text field keeps its own undo.
       const el = event.target as Element;
       if (el.closest?.('input, textarea, select, [contenteditable], dialog, [role="dialog"]')) {
@@ -60,7 +62,7 @@ export function useUndo(
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [dialogOpen, run]);
+  }, [dialogOpen, phase, run]);
 
   /** What to say when the server refused one of these reverts; null for any other refusal. */
   const refusalOf = useCallback(

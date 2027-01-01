@@ -3,6 +3,7 @@
  * `revert_refusal`), which stay the authority.
  *
  * `history` is an unbroken run of stored events, in `seq` order, up to the state's last one.
+ * Nothing is offered from a history that ends anywhere else.
  */
 
 import type { RoomRole } from './socket-messages';
@@ -27,6 +28,7 @@ export function canRevert(
   seq: number,
 ): boolean {
   if (role !== 'host' && role !== 'player') return false;
+  if (history.at(-1)?.seq !== state.last_seq) return false;
   if (state.phase === 'finished' || state.phase === 'abandoned') return false;
   if (state.reverted.includes(seq)) return false;
   const bySeq = new Map(history.map((e) => [e.seq!, e]));
@@ -52,7 +54,7 @@ export function undoTarget(
   history: readonly EventEnvelope[],
   who: UndoActor,
 ): number | null {
-  if (who.playerId === null) return null;
+  if (who.playerId === null || history.at(-1)?.seq !== state.last_seq) return null;
   for (let i = history.length - 1; i >= 0; i -= 1) {
     const event = history[i]!;
     const seq = event.seq!;

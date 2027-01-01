@@ -58,6 +58,8 @@ class Ack(BaseModel):
     type: Literal["ack"] = "ack"
     event_id: str
     seq: int
+    voided: list[int] | None = None
+    """Only in the ack of an ``event_reverted``: the seqs the revert made invalid (S-6.6.1)."""
 
 
 class Reject(BaseModel):

@@ -49,6 +49,7 @@ export {
 export type { InvitePreview, TokenResponse } from './hooks/auth';
 export {
   playgroupKeys,
+  useAddGuest,
   useCreatePlaygroup,
   useCreatePlaygroupInvite,
   useDeadInviteMembership,
@@ -57,9 +58,11 @@ export {
   usePlaygroupInvites,
   usePlaygroupPlayers,
   usePlaygroups,
+  useRenameGuest,
   useRevokePlaygroupInvite,
 } from './hooks/playgroups';
 export type {
+  Guest,
   Invite,
   InviteCreated,
   InviteJoinResult,

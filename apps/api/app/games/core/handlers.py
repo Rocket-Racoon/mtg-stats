@@ -30,6 +30,7 @@ from app.games.core.contract import (
     WinCondition,
 )
 from app.games.core.elimination import Elimination, eliminate, next_standing_seat
+from app.games.core.reverts import revert_error
 
 MAX_LIFE_DELTA: Final = 999
 """The largest |delta| of a ``life_changed`` (4.5.3)."""
@@ -565,7 +566,17 @@ def _initiative_set(state: GameState, event: EventEnvelope, seq: int) -> GameSta
     return _holder_set(state, event, seq, "initiative")
 
 
+def _event_reverted(state: GameState, event: EventEnvelope, seq: int) -> ReducerError:
+    """A revert has no effect without the log, so ``apply`` alone always rejects it (6.5).
+
+    ``replay`` resolves it; here only the checks that need no log can pass, and the last one
+    is ``not_revertible``.
+    """
+    return _reject(revert_error(state, event.payload, seq, {}) or "not_revertible")
+
+
 HANDLERS: Final[Mapping[str, Handler]] = {
+    "event_reverted": _event_reverted,
     "game_created": _game_created,
     "settings_changed": _settings_changed,
     "seat_joined": _seat_joined,

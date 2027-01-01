@@ -45,7 +45,8 @@ describe('hook conventions', () => {
   it.each(hookFiles)('hooks/%s uses useApiClient and the key factory, not raw fetch', (file) => {
     const src = readFileSync(join(hooksDir, file), 'utf8');
     expect(src).toMatch(/useApiClient/);
-    expect(src).toMatch(/queryKey\(/);
+    // playgroupScopedKey is the key factory for playgroup data (query-keys.ts).
+    expect(src).toMatch(/(queryKey|playgroupScopedKey)\(/);
     expect(src).not.toMatch(/\bfetch\(/);
   });
 });

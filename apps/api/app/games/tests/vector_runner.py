@@ -11,12 +11,12 @@ from pathlib import Path
 from typing import Any
 
 from app.games.core import (
-    ApplyError,
     CanonicalJsonError,
     GameState,
-    apply,
+    ReplayError,
     canonical_json,
     initial_state,
+    replay,
 )
 from app.games.tests.vector_validator import (
     ValidationResult,
@@ -144,28 +144,34 @@ def _run_reducer(file: str, vector: dict[str, Any]) -> None:
     state = initial_state(vector["game_id"], vector["settings"])
     expect = vector["expect"]
     expected_error = expect.get("error")
-    for index, raw in enumerate(vector["events"]):
-        # Events reach apply as parsed, with the vector's game_id filled in when omitted.
-        result = apply(state, {"game_id": vector["game_id"], **raw})
-        if isinstance(result, ApplyError):
-            actual = f"index {index}, code {result.error.code}"
-            if expected_error is None:
-                raise VectorError(f"{file}: expected the final state, got rejection at {actual}")
-            want = f"index {expected_error['index']}, code {expected_error['code']}"
-            if actual != want:
-                raise VectorError(f"{file}: expected rejection at {want}, got {actual}")
-            return
-        if expected_error is not None and index == expected_error["index"]:
+    # replay, not apply: a revert is resolved by the fold over the log (6.5). Events reach the
+    # reducer as parsed, with the vector's game_id filled in when omitted.
+    events = [{"game_id": vector["game_id"], **raw} for raw in vector["events"]]
+    result = replay(state, events)
+    if isinstance(result, ReplayError):
+        actual = f"index {result.index}, code {result.error.code}"
+        if expected_error is None:
+            raise VectorError(f"{file}: expected the final state, got rejection at {actual}")
+        want = f"index {expected_error['index']}, code {expected_error['code']}"
+        if actual != want:
+            if result.index > expected_error["index"]:
+                raise VectorError(
+                    f"{file}: expected rejection at index {expected_error['index']}, "
+                    f"code {expected_error['code']}, but the event was applied"
+                )
+            raise VectorError(f"{file}: expected rejection at {want}, got {actual}")
+        return
+    if expected_error is not None:
+        if expected_error["index"] < len(events):
             raise VectorError(
-                f"{file}: expected rejection at index {index}, "
+                f"{file}: expected rejection at index {expected_error['index']}, "
                 f"code {expected_error['code']}, but the event was applied"
             )
-        state = result.state
-    if expected_error is not None:
         raise VectorError(
             f"{file}: expected rejection at index {expected_error['index']}, "
             f"code {expected_error['code']}, got no rejection"
         )
+    state = result.state
     expected_text = canonical_json(expect["state"])
     actual_text = _final_state(state)
     if actual_text != expected_text:

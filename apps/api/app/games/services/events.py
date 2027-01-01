@@ -35,8 +35,11 @@ from app.games.core import (
     ApplyError,
     CanonicalJsonError,
     GameState,
+    ReplayError,
     apply,
     canonical_json,
+    initial_state,
+    replay,
 )
 from app.games.core.canonical import has_lone_surrogate
 from app.games.core.contract import EVENT_ID_PATTERN, ReducerErrorCode
@@ -107,6 +110,11 @@ class Appended:
     state: GameState
     duplicate: bool = False
     body_differs: bool = False
+
+    @property
+    def voided(self) -> list[int]:
+        """Seqs skipped because a revert made them invalid, for the ``ack`` (S-6.6.1)."""
+        return list(self.state.voided)
 
 
 RejectCode = ReducerErrorCode | Literal["forbidden", "undo_window_expired"]
@@ -240,6 +248,22 @@ def _duplicate(game_id: UUID, stored: GameEvent, submission: Any, state: GameSta
     return Appended(event=_to_stored(stored), state=state, duplicate=True, body_differs=differs)
 
 
+async def _revert(
+    session: AsyncSession, game_id: UUID, candidate: dict[str, Any]
+) -> GameState | Rejected:
+    """The state after an ``event_reverted``, folded from the whole log (CONTRACT.md 6.5).
+
+    Called with the game row locked.
+    """
+    log = [event.to_wire() for event in await read_events_since(session, game_id, 0)]
+    outcome = replay(initial_state(str(game_id)), [*log, candidate])
+    if isinstance(outcome, ReplayError):
+        if outcome.index < len(log):
+            raise GameLogCorruptError(f"game {game_id}: the stored log cannot be replayed")
+        return Rejected(outcome.error.code)
+    return outcome.state
+
+
 async def append_event(
     session: AsyncSession,
     game_id: UUID,
@@ -276,6 +300,9 @@ async def append_event(
     - An event the reducer rejects returns :class:`Rejected` with its code, and so does one whose
       payload has a U+0000 character (``jsonb`` cannot store it; the code is ``invalid_payload``).
       Nothing is written.
+
+    - An ``event_reverted`` replays the whole log with it (:func:`replay`), so the snapshot is the
+      fold without the reverted events; the earlier rows are untouched.
 
     No input can reach the database as a value it cannot store: ``event_id`` and ``type`` are
     checked by the reducer, the payload for U+0000 (above), and the actor before anything else.
@@ -331,9 +358,16 @@ async def append_event(
     if isinstance(submission, dict):
         candidate = {k: v for k, v in submission.items() if k not in _SERVER_SET_KEYS}
         candidate.update(seq=seq, ts=format_ts(stamp), actor=actor.model_dump(mode="json"))
-    outcome = apply(state, candidate)
-    if isinstance(outcome, ApplyError):
-        return Rejected(outcome.error.code)
+    if isinstance(candidate, dict) and candidate.get("type") == "event_reverted":
+        reverted = await _revert(session, game_id, candidate)
+        if isinstance(reverted, Rejected):
+            return reverted
+        new_state = reverted
+    else:
+        outcome = apply(state, candidate)
+        if isinstance(outcome, ApplyError):
+            return Rejected(outcome.error.code)
+        new_state = outcome.state
     if _contains_nul(candidate["payload"]):
         return Rejected("invalid_payload")
 
@@ -342,13 +376,11 @@ async def append_event(
         async with session.begin_nested():  # a unique violation must not poison the caller
             # Staged inside the savepoint, so the snapshot and the event go out in the one flush
             # that ``append`` ends with, and a failed insert rolls the snapshot back too.
-            repository.save_snapshot(
-                game, state=outcome.state.to_json_value(), last_seq=seq, now=stamp
-            )
-            settings = outcome.state.settings
+            repository.save_snapshot(game, state=new_state.to_json_value(), last_seq=seq, now=stamp)
+            settings = new_state.settings
             repository.sync_state_columns(
                 game,
-                status=outcome.state.phase,
+                status=new_state.phase,
                 starting_life=settings.starting_life,
                 commander_damage_threshold=settings.commander_damage_threshold,
                 poison_threshold=settings.poison_threshold,
@@ -373,7 +405,7 @@ async def append_event(
         if stored is None:
             raise
         return _duplicate(game_id, stored, submission, state)
-    return Appended(event=_to_stored(row), state=outcome.state)
+    return Appended(event=_to_stored(row), state=new_state)
 
 
 async def read_events_since(

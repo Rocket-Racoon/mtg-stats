@@ -499,3 +499,10 @@ button:focus-visible {
   gap: 0.5rem;
   padding-block: 0.5rem;
 }
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}

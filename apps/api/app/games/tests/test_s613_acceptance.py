@@ -524,7 +524,8 @@ ROWS: dict[str, tuple[str, list[dict[str, Any]], str]] = {
     "game_ended": ("pending", [{"summary": {}}], "ok"),
     "game_abandoned": ("pending", [{"reason": "host"}], "ok"),
     "game_resumed": ("pending", [{}], "ok"),
-    "event_reverted": ("exception", [{"target_seq": 6}], "ok"),
+    # Not blocked by the eliminated seat: without the log nothing is revertible (6.5).
+    "event_reverted": ("exception", [{"target_seq": 1}], "not_revertible"),
 }
 
 
@@ -540,7 +541,7 @@ def test_criterion_4_every_registered_type_against_an_eliminated_seat_2(event_ty
 
 
 def test_criterion_4_the_no_op_types_are_the_pending_rows_and_the_unspecified_exceptions() -> None:
-    unspecified = {"player_revived", "value_set", "event_reverted"}
+    unspecified = {"player_revived", "value_set"}
     no_ops = sorted(t for t, (kind, _, _) in ROWS.items() if kind == "pending" or t in unspecified)
     assert no_ops == sorted(NO_OP_TYPES)
 

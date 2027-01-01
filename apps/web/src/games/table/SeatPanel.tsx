@@ -74,10 +74,12 @@ export function SeatPanel({
         ),
     });
   }
-  if (onDrain) {
+  if (onDeal) {
     menu.push({
       label: 'Each opponent loses…',
-      onSelect: (opener) => onDrain(seat.seat, opener),
+      // Kept without an opponent left, so that the menu keeps its size.
+      disabled: !onDrain,
+      onSelect: (opener) => onDrain?.(seat.seat, opener),
     });
   }
   if (canChange) {

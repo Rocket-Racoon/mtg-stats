@@ -2,6 +2,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  currentSocket,
   game,
   open,
   out,
@@ -160,5 +161,68 @@ describe('eliminated opponents', () => {
     fireEvent.click(gain());
     remote(2, 'player_conceded', { seat: 3 });
     expect(preview()).toHaveTextContent('Bob, Dan −1 · You +2');
+  });
+});
+
+describe('undo', () => {
+  const ctrlZ = () => fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+
+  it('is not triggered by Ctrl+Z while the popover is open', async () => {
+    await open(game({ last_seq: 0 }), 'player', 2);
+    remote(1, 'life_changed', { seat: 1, delta: -1 });
+    fireEvent.click(within(panel('Alice')).getByRole('button', { name: 'Seat menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Each opponent loses…' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    ctrlZ();
+    expect(submitted()).toEqual([]);
+  });
+
+  it('takes back a whole group drain, gain included, with one revert', async () => {
+    await open({ ...four(), last_seq: 0 });
+    openMenuFlow();
+    fireEvent.change(amount(), { target: { value: '3' } });
+    fireEvent.click(gain());
+    confirm();
+    const sent = currentSocket().sent.find((m) => m.type === 'submit')!;
+    const { event_id } = (sent as { event: { event_id: string } }).event;
+    act(() =>
+      currentSocket().receive({
+        type: 'event',
+        event: {
+          v: 1,
+          event_id,
+          game_id: 'game-1',
+          seq: 1,
+          type: 'group_drain',
+          payload: { source_seat: 1, amount: 3, gain: true },
+          actor: { kind: 'player', player_id: 'p1' },
+          on_behalf_of_seat: null,
+          ts: '2027-01-01T12:00:00.000Z',
+        },
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(submitted()).toEqual([
+      ...drained(3, true),
+      { type: 'event_reverted', payload: { target_seq: 1 } },
+    ]);
+    for (const name of ['Ana', 'Bob', 'Cara', 'Dan']) {
+      expect(panel(name)).toHaveAccessibleName(/40 life/);
+    }
+  });
+});
+
+describe('without an opponent left', () => {
+  it('keeps the menu action, disabled', async () => {
+    const state = four();
+    state.phase = 'ending';
+    for (const i of [1, 2, 3]) state.seats[i] = seat(i + 1, `Out${i}`, out);
+    await open(state);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the table' }));
+    fireEvent.click(within(panel('Ana')).getByRole('button', { name: 'Seat menu' }));
+    const item = screen.getByRole('button', { name: 'Each opponent loses…' });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(item);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

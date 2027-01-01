@@ -125,7 +125,7 @@ function Table({
     concedeFocusRef.current = opener;
     setConcedeSeat(seat);
   }, []);
-  const dialogOpen = endOpen || deal !== null || concedeSeat !== null;
+  const dialogOpen = endOpen || deal !== null || drainSeat !== null || concedeSeat !== null;
   const undo = useUndo(live, role, dialogOpen, showRefused);
   const { refusalOf } = undo;
   useEffect(() => {

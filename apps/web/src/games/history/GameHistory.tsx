@@ -32,7 +32,8 @@ export function GameHistory({ playgroupId }: { playgroupId: string }) {
   const [showFilters, setShowFilters] = useState(() =>
     FILTER_NAMES.some((name) => params.has(name)),
   );
-  const history = useGameHistory(playgroupId, filtersFrom(params, tz));
+  const filters = filtersFrom(params, tz);
+  const history = useGameHistory(playgroupId, filters);
   // The picker choices: without filters this is the same cache entry as the list.
   const unfiltered = useGameHistory(playgroupId, { tz });
   const players = usePlaygroupPlayers(playgroupId);
@@ -52,9 +53,20 @@ export function GameHistory({ playgroupId }: { playgroupId: string }) {
     for (const name of FILTER_NAMES) next.delete(name);
     setParams(next, { replace: true });
   };
+  // "Load more" disappears with the last page: a keyboard user on it is moved to the message.
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const endRef = useRef<HTMLParagraphElement>(null);
+  const onButton = useRef(false);
   const loadMore = () => {
+    onButton.current = document.activeElement === buttonRef.current;
     void fetchNextPage({ cancelRefetch: false });
   };
+  const allLoaded = (history.data?.pages.length ?? 0) > 1 && !hasNextPage;
+  useEffect(() => {
+    if (allLoaded && onButton.current && document.activeElement === document.body) {
+      endRef.current?.focus();
+    }
+  }, [allLoaded]);
 
   const requestId = errorRequestId(history.error);
 
@@ -73,6 +85,7 @@ export function GameHistory({ playgroupId }: { playgroupId: string }) {
       {showFilters ? (
         <HistoryFilters
           params={params}
+          filters={filters}
           games={[...(unfiltered.data?.pages.flatMap(itemsOf) ?? []), ...games]}
           roster={players.data?.pages.flatMap(itemsOf) ?? []}
           onChange={setFilter}
@@ -107,13 +120,16 @@ export function GameHistory({ playgroupId }: { playgroupId: string }) {
       ) : null}
       {hasNextPage && !isError ? (
         <>
-          <button type="button" aria-disabled={isFetching} onClick={loadMore}>
+          <button ref={buttonRef} type="button" aria-disabled={isFetching} onClick={loadMore}>
             {history.isFetchingNextPage ? 'Loading…' : 'Load more'}
           </button>
           {/* Keyed by the page count, so a marker still in view asks for the next page too. */}
           {!isFetching ? <EndMarker key={history.data?.pages.length} onReach={loadMore} /> : null}
         </>
       ) : null}
+      <p ref={endRef} role="status" tabIndex={-1}>
+        {allLoaded ? 'All games loaded.' : ''}
+      </p>
     </section>
   );
 }

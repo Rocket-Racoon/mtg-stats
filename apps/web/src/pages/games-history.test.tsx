@@ -183,6 +183,74 @@ describe('game history', () => {
     expect(filtered.query.has('deck_id')).toBe(false);
   });
 
+  it('lets a date be typed, applying it only once it is complete', async () => {
+    const { calls, router } = setup();
+    await list();
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    const from = screen.getByLabelText('From');
+    // What a browser reports while the segments are typed.
+    for (const value of ['0002-03-05', '0020-03-05', '0202-03-05']) {
+      fireEvent.change(from, { target: { value } });
+      expect(from).toHaveValue(value);
+      expect(router.state.location.search).toBe('');
+    }
+    fireEvent.change(from, { target: { value: '2026-03-05' } });
+    await waitFor(() => {
+      expect(historyCalls(calls).at(-1)!.query.get('date_from')).toBe('2026-03-05');
+    });
+    expect(from).toHaveValue('2026-03-05');
+    // Editing a segment empties the value for a moment: the filter stays until focus leaves.
+    fireEvent.change(from, { target: { value: '' } });
+    expect(router.state.location.search).toBe('?date_from=2026-03-05');
+    fireEvent.blur(from);
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('');
+    });
+  });
+
+  it('follows a date changed in the URL', async () => {
+    const { router } = setup(undefined, '/games?date_to=2026-01-31');
+    await list();
+    expect(screen.getByLabelText('To')).toHaveValue('2026-01-31');
+    await act(() => router.navigate('/games?date_to=2026-02-28'));
+    expect(screen.getByLabelText('To')).toHaveValue('2026-02-28');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => {
+      expect(screen.getByLabelText('To')).toHaveValue('');
+    });
+  });
+
+  it.each([
+    ['date_from', '2026-02-31'],
+    ['date_to', '2026-13-01'],
+    ['date_from', '2025-02-29'],
+    ['commander', '%00'],
+    ['commander', 'card%0Ax'],
+    ['commander', 'x'.repeat(65)],
+    ['player_id', 'nobody'],
+  ])('neither sends nor shows a rejected %s=%s', async (name, value) => {
+    const { calls } = setup(undefined, `/games?${name}=${value}`);
+    await list();
+    expect(historyCalls(calls).filter((call) => call.query.has(name))).toEqual([]);
+    const filters = within(screen.getByRole('form', { name: 'Filter games' }));
+    expect(filters.queryByRole('option', { name: /^Selected/ })).not.toBeInTheDocument();
+    for (const label of ['Player', 'Deck', 'Commander', 'From', 'To']) {
+      expect(filters.getByLabelText(label)).toHaveValue('');
+    }
+    expect(filters.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+  });
+
+  it('announces the last page and keeps keyboard focus', async () => {
+    setup(paged);
+    const more = await screen.findByRole('button', { name: 'Load more' });
+    more.focus();
+    fireEvent.click(more);
+    const done = await screen.findByText('All games loaded.');
+    await waitFor(() => {
+      expect(done).toHaveFocus();
+    });
+  });
+
   it('drops the filters when the active playgroup changes', async () => {
     const { router } = setup(undefined, `/games?player_id=${ANA}`, [
       group('g1', 'Monday'),

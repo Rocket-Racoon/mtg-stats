@@ -1,5 +1,6 @@
-import type { GameHistoryItem, PlaygroupPlayer } from '@mtg-stats/api-client';
-import { FILTER_NAMES, type FilterName } from './filters';
+import type { GameHistoryFilters, GameHistoryItem, PlaygroupPlayer } from '@mtg-stats/api-client';
+import { useState } from 'react';
+import { FILTER_NAMES, isDate, type FilterName } from './filters';
 
 type Options = Map<string, string>;
 
@@ -57,34 +58,75 @@ function Picker({
   );
 }
 
-export function HistoryFilters({
-  params,
-  games,
-  roster,
-  onChange,
-  onClear,
+/**
+ * A date input with its own draft: typing passes through empty and half-typed values, which must
+ * not reset the field. A complete date is applied at once; anything else when focus leaves.
+ */
+function DateField({
+  label,
+  value,
+  onCommit,
 }: {
-  params: URLSearchParams;
-  games: readonly GameHistoryItem[];
-  roster: readonly PlaygroupPlayer[];
-  onChange: (name: FilterName, value: string) => void;
-  onClear: () => void;
+  label: string;
+  value: string;
+  onCommit: (value: string) => void;
 }) {
-  const { players, decks, commanders } = optionsOf(games, roster);
-  const value = (name: FilterName) => params.get(name) ?? '';
-  const date = (name: 'date_from' | 'date_to', label: string) => (
+  const [draft, setDraft] = useState(value);
+  const [applied, setApplied] = useState(value);
+  // The URL changed from outside (back, a link, "Clear filters").
+  if (value !== applied) {
+    setApplied(value);
+    setDraft(value);
+  }
+  return (
     <label className="field">
       {label}
       <input
         type="date"
         min="1970-01-01"
         max="9998-12-31"
-        value={value(name)}
+        value={draft}
         onChange={(event) => {
-          onChange(name, event.target.value);
+          const next = event.target.value;
+          setDraft(next);
+          if (isDate(next)) onCommit(next);
+        }}
+        onBlur={() => {
+          const next = isDate(draft) ? draft : '';
+          setDraft(next);
+          if (next !== value) onCommit(next);
         }}
       />
     </label>
+  );
+}
+
+export function HistoryFilters({
+  params,
+  filters,
+  games,
+  roster,
+  onChange,
+  onClear,
+}: {
+  params: URLSearchParams;
+  /** The values the request uses; a rejected URL value shows as no filter. */
+  filters: GameHistoryFilters;
+  games: readonly GameHistoryItem[];
+  roster: readonly PlaygroupPlayer[];
+  onChange: (name: FilterName, value: string) => void;
+  onClear: () => void;
+}) {
+  const { players, decks, commanders } = optionsOf(games, roster);
+  const value = (name: FilterName) => filters[name] ?? '';
+  const date = (name: 'date_from' | 'date_to', label: string) => (
+    <DateField
+      label={label}
+      value={value(name)}
+      onCommit={(next) => {
+        onChange(name, next);
+      }}
+    />
   );
   return (
     <form

@@ -1,6 +1,8 @@
 import type { GameState } from '@mtg-stats/game-core';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
+import { EndGameDialog } from '../games/results/EndGameDialog';
+import { FinalResults, PendingResults } from '../games/results/EndOfGame';
 import { TableAnnouncer, TableView } from '../games/table/TableView';
 import { seatName } from '../games/table/seat-info';
 import { findGuestSeat, useGuestSeats } from '../games/guest-seats';
@@ -41,6 +43,15 @@ function Table({
 }) {
   const live = useLiveGame(gameId, guestToken);
   const { submit, rejection, dismissRejection } = live;
+  const [endOpen, setEndOpen] = useState(false);
+  const [showTable, setShowTable] = useState(false);
+  // The end of the game follows what the server has stored, not an optimistic change (S-6.7.1).
+  const phase = live.confirmed?.phase;
+  const over = phase === 'ending' || phase === 'finished';
+  const isHost = live.role === 'host' && live.status !== 'closed';
+  // Left `active`: the dialog must not come back when a revert reopens the game.
+  if (endOpen && phase !== 'active') setEndOpen(false);
+  if (showTable && !over) setShowTable(false);
   const changeLife = useCallback(
     (seat: number, delta: number) => {
       if (!submit({ type: 'life_changed', payload: { seat, delta } }).ok) showRefused();
@@ -58,14 +69,60 @@ function Table({
         <h2 id="page-title">Game table</h2>
         {live.state && <p>{phaseText(live.state)}</p>}
         <p role="status">{connectionText(live)}</p>
+        {phase === 'ending' && (
+          <p className="ending-banner">
+            <strong>
+              {live.role === 'host' ? 'Game over — review results' : 'Waiting for host to confirm'}
+            </strong>
+          </p>
+        )}
+        {isHost && phase === 'active' && (
+          <button type="button" onClick={() => setEndOpen(true)}>
+            End game
+          </button>
+        )}
+        {over && (
+          <button type="button" onClick={() => setShowTable(!showTable)}>
+            {showTable ? 'Show the results' : 'Show the table'}
+          </button>
+        )}
         <Link to={back.to}>{back.label}</Link>
       </div>
       {live.state && (
-        <TableView
+        // Both stay mounted, so a look at the table does not lose the host's edits.
+        <>
+          <div className="table-view" hidden={over && !showTable}>
+            <TableView
+              state={live.state}
+              mySeat={live.seat}
+              role={live.status === 'closed' ? null : live.role}
+              onLifeChange={changeLife}
+            />
+          </div>
+          {over && (
+            <div className="results" hidden={showTable}>
+              {phase === 'ending' ? (
+                <PendingResults
+                  gameId={gameId}
+                  guestToken={guestToken}
+                  live={live}
+                  onRefused={showRefused}
+                />
+              ) : (
+                <FinalResults gameId={gameId} guestToken={guestToken} />
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {endOpen && phase === 'active' && live.state && (
+        <EndGameDialog
           state={live.state}
-          mySeat={live.seat}
-          role={live.status === 'closed' ? null : live.role}
-          onLifeChange={changeLife}
+          onCancel={() => setEndOpen(false)}
+          onSubmit={(payload) => {
+            setEndOpen(false);
+            if (!submit({ type: 'game_end_requested', payload }).ok) showRefused();
+          }}
         />
       )}
       <TableAnnouncer confirmed={live.confirmed} />

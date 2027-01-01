@@ -5,8 +5,11 @@ from functools import partial
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core import websocket as rooms
 from app.core.db import after_commit
+from app.decks import services as deck_services
 from app.games import repository
 from app.games.core import EVENT_TYPES, SCHEMA_VERSION, Actor, GameState
 from app.games.core.canonical import has_lone_surrogate
@@ -36,6 +39,18 @@ def _not_implemented(event_type: object) -> bool:
     rebuild. A type is accepted as soon as it has a handler.
     """
     return isinstance(event_type, str) and event_type in EVENT_TYPES and event_type not in HANDLERS
+
+
+async def _mark_decks_used(session: AsyncSession, state: GameState) -> None:
+    """Flag the deck version of every seat of a game that has just started (S-6.2.6)."""
+    for seat in state.seats:
+        if seat.deck_version_id is None:
+            continue
+        try:
+            version_id = UUID(seat.deck_version_id)
+        except ValueError:  # the reducer takes any string; only a UUID can name a version
+            continue
+        await deck_services.mark_version_used(session, version_id)
 
 
 def _echoed_id(submission: Any) -> str | None:
@@ -94,6 +109,8 @@ async def _submit(
         if not result.duplicate:
             if result.event.type == "seat_left":  # the seat rows mirror the log
                 await repository.remove_seat(session, game_id, result.event.payload["seat"])
+            elif result.event.type == "game_started":
+                await _mark_decks_used(session, result.state)
             after_commit(session, partial(hub.publish, room, event_message(result.event)))
         await session.commit()
     return Ack(event_id=result.event.event_id, seq=result.event.seq).model_dump()

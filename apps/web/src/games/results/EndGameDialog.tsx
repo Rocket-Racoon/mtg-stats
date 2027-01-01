@@ -71,7 +71,12 @@ export function EndGameDialog({
           />
         </>
       )}
-      {!ready && <p>Choose a winner and a win condition, or &quot;No winner (draw)&quot;.</p>}
+      {!ready && (
+        <p>
+          Choose a winner and a win condition, or &quot;No winner (draw)&quot;. &quot;Other&quot;
+          also needs a note.
+        </p>
+      )}
     </ConfirmDialog>
   );
 }

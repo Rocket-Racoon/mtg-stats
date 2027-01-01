@@ -14,6 +14,9 @@ export const CONDITION_LABEL: Record<WinCondition, string> = {
   other: 'Other',
 };
 
+/** The largest `round_count` the reducers accept (CONTRACT.md 4.10). */
+export const MAX_ROUNDS = 2 ** 31 - 1;
+
 /**
  * One line of the placements list. `tied` belongs to the position, not to the player: moving a
  * player keeps the shape of the ranking (1, 2, 3, 3) and puts them at another place in it.
@@ -91,7 +94,9 @@ export function problems(draft: Draft): string[] {
       out.push('"Other" needs a note describing the win condition.');
     }
   }
-  if (!/^[1-9]\d{0,3}$/.test(draft.rounds)) out.push('Rounds must be a whole number from 1.');
+  if (!/^[1-9]\d*$/.test(draft.rounds) || Number(draft.rounds) > MAX_ROUNDS) {
+    out.push(`Rounds must be a whole number from 1 to ${MAX_ROUNDS}.`);
+  }
   return out;
 }
 

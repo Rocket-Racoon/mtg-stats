@@ -1,4 +1,5 @@
 import { ApiError, useGameResult, useGameSummary } from '@mtg-stats/api-client';
+import { useState } from 'react';
 import type { LiveGame } from '../useLiveGame';
 import { ResultList } from './ResultList';
 import { ReviewResults } from './ReviewResults';
@@ -38,27 +39,32 @@ export function PendingResults({
     lastSeq: live.confirmed?.last_seq ?? 0,
     enabled: takesPart,
   });
+  // A failed refetch keeps the last summary, and with it the host's edits.
+  const [lastGood, setLastGood] = useState(summary.data);
+  if (summary.data && summary.data !== lastGood) setLastGood(summary.data);
+  const data = summary.data ?? lastGood;
   if (!takesPart) return null;
-  if (!summary.data) {
-    return summary.error ? (
-      <LoadError error={summary.error} retry={() => void summary.refetch()} />
-    ) : (
-      <p role="status">Loading the results…</p>
-    );
+  const failed = summary.error && (
+    <LoadError error={summary.error} retry={() => void summary.refetch()} />
+  );
+  if (!data) {
+    return failed || <p role="status">Loading the results…</p>;
   }
   if (!isHost) {
     return (
       <>
         <h3>Proposed results</h3>
-        <ResultList result={summary.data} />
+        {failed}
+        <ResultList result={data} />
       </>
     );
   }
   return (
     <>
       <h3>Review results</h3>
+      {failed}
       <ReviewResults
-        summary={summary.data}
+        summary={data}
         saving={live.state?.phase === 'finished'}
         onConfirm={(confirmed) => {
           if (!live.submit({ type: 'game_ended', payload: { summary: confirmed } }).ok) onRefused();

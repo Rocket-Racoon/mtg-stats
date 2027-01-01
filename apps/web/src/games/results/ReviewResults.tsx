@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ConditionFields, EditedMark } from './ConditionFields';
 import { PlacementList } from './PlacementList';
 import {
+  MAX_ROUNDS,
   draftOf,
   makeWinner,
   placementOf,
@@ -43,10 +44,8 @@ export function ReviewResults({
     <form
       aria-label="Review results"
       noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!blocked) onConfirm(toSummary(draft));
-      }}
+      // Confirming ends the game for good, so Enter in a field must never do it.
+      onSubmit={(e) => e.preventDefault()}
     >
       {dropped && (
         <p role="status">
@@ -109,6 +108,7 @@ export function ReviewResults({
           <input
             type="number"
             min={1}
+            max={MAX_ROUNDS}
             step={1}
             inputMode="numeric"
             value={draft.rounds}
@@ -131,7 +131,15 @@ export function ReviewResults({
           </p>
         ))}
       </div>
-      <button type="submit" aria-disabled={blocked} aria-describedby="result-problems">
+      <button
+        type="button"
+        className="confirm-results"
+        aria-disabled={blocked}
+        aria-describedby="result-problems"
+        onClick={() => {
+          if (!blocked) onConfirm(toSummary(draft));
+        }}
+      >
         {saving ? 'Saving…' : 'Confirm'}
       </button>
     </form>

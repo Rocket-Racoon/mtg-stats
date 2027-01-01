@@ -5,7 +5,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGuestSeats } from '../games/guest-seats';
-import { group, json, mountApp, stubWorld } from '../test/playgroups-api';
+import { failure, group, json, mountApp, stubWorld } from '../test/playgroups-api';
 
 interface Sent {
   type: string;
@@ -120,6 +120,7 @@ const SUMMARY = {
 };
 
 let summary: typeof SUMMARY;
+let failSummary: boolean;
 let calls: ReturnType<typeof stubWorld>;
 
 async function open(state: GameState, role = 'host', path = '/playgroups/g1/games/game-1/table') {
@@ -168,11 +169,14 @@ const confirm = () => screen.getByRole('button', { name: 'Confirm' });
 beforeEach(() => {
   FakeWebSocket.instances = [];
   summary = structuredClone(SUMMARY);
+  failSummary = false;
   calls = stubWorld({
     groups: [group('g1', 'Crew')],
     players: { g1: [] },
     handler: (call) => {
-      if (call.path === '/api/v1/games/game-1/summary') return json(summary);
+      if (call.path === '/api/v1/games/game-1/summary') {
+        return failSummary ? failure(404, 'not_found') : json(summary);
+      }
       if (call.path === '/api/v1/games/game-1/result') {
         return json({
           game_id: 'game-1',
@@ -313,6 +317,39 @@ describe('host review (S-6.7.3)', () => {
     store(socket, 'game_ended', payload);
     expect(await screen.findByText('Win condition: Combo')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Final results' })).toBeInTheDocument();
+  });
+
+  it('sends nothing on Enter in the rounds or note field', async () => {
+    const user = userEvent.setup();
+    const socket = await open(ending());
+    await review();
+    await user.type(screen.getByRole('spinbutton', { name: 'Turn count (rounds)' }), '{Enter}');
+    await user.type(screen.getByRole('textbox', { name: 'Note (optional)' }), '{Enter}');
+    expect(confirm()).toHaveAttribute('type', 'button');
+    expect(submissions(socket)).toEqual([]);
+  });
+
+  it('names the largest number of rounds', async () => {
+    const user = userEvent.setup();
+    await open(ending());
+    await review();
+    const rounds = screen.getByRole('spinbutton', { name: 'Turn count (rounds)' });
+    await user.clear(rounds);
+    await user.type(rounds, '2147483648');
+    expect(
+      screen.getByText('Rounds must be a whole number from 1 to 2147483647.'),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the summary and the edits when a refetch fails', async () => {
+    const user = userEvent.setup();
+    const socket = await open(ending());
+    await review();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Win condition' }), 'Combo');
+    failSummary = true;
+    store(socket, 'life_changed', { seat: 1, delta: -1 });
+    expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Win condition' })).toHaveValue('combo');
   });
 
   it('renumbers with move buttons and ties, using competition ranking', async () => {

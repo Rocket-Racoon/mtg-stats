@@ -219,7 +219,7 @@
 }
 
 .placements button[aria-disabled='true'],
-.results button[type='submit'][aria-disabled='true'] {
+.results .confirm-results[aria-disabled='true'] {
   opacity: 0.5;
 }
 

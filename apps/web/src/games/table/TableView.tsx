@@ -1,4 +1,4 @@
-import { canChangeLife, type GameState, type RoomRole } from '@mtg-stats/game-core';
+import { canChangeLife, canConcede, type GameState, type RoomRole } from '@mtg-stats/game-core';
 import { useState } from 'react';
 import { describeChanges } from './announce';
 import { SeatPanel } from './SeatPanel';
@@ -30,12 +30,15 @@ export function TableView({
   mySeat,
   role,
   onLifeChange,
+  onConcede,
 }: {
   state: GameState;
   mySeat: number | null;
   /** Null once no change can be sent any more. */
   role: RoomRole | null;
   onLifeChange: (seat: number, delta: number) => void;
+  /** The own seat's menu chose "Concede"; `opener` takes the focus back on cancel. */
+  onConcede: (seat: number, opener: HTMLElement | null) => void;
 }) {
   const seats = seatsInOrder(state);
   const slots = seatSlots(seats.length);
@@ -56,6 +59,7 @@ export function TableView({
             isMine={mySeat === seat.seat}
             canChange={canChangeLife(state, role, mySeat, seat.seat)}
             onLifeChange={onLifeChange}
+            onConcede={canConcede(state, role, mySeat, seat.seat) ? onConcede : undefined}
           />
         </li>
       ))}

@@ -1,6 +1,6 @@
-// S-6.4.3: which seats a client may change.
+// S-6.4.3 and S-6.4.6: what a client may offer to do.
 import { describe, expect, it } from 'vitest';
-import { canChangeLife } from './permissions';
+import { canChangeLife, canConcede, canPassTurn } from './permissions';
 import { initialState } from './state';
 import type { GameState, Seat } from './types';
 
@@ -34,5 +34,34 @@ describe('canChangeLife', () => {
     const out = game('casual');
     out.seats[0] = { ...out.seats[0]!, elimination_reason: 'life' };
     expect(canChangeLife(out, 'host', 1, 1)).toBe(false);
+  });
+});
+
+describe('canPassTurn', () => {
+  const state = game('casual', { active_seat: 1 });
+
+  it('lets the active player and the host pass, and nobody else', () => {
+    expect(canPassTurn(state, 'player', 1)).toBe(true);
+    expect(canPassTurn(state, 'host', null)).toBe(true);
+    expect(canPassTurn(state, 'player', 2)).toBe(false);
+    expect(canPassTurn(state, 'spectator', null)).toBe(false);
+    expect(canPassTurn(state, null, 1)).toBe(false);
+  });
+
+  it('is only for an active game', () => {
+    expect(canPassTurn(game('casual', { phase: 'ending' }), 'host', 1)).toBe(false);
+  });
+});
+
+describe('canConcede', () => {
+  it('is for the own seat only, while it is still in an active game', () => {
+    expect(canConcede(game('casual'), 'player', 1, 1)).toBe(true);
+    expect(canConcede(game('casual'), 'host', 1, 1)).toBe(true);
+    expect(canConcede(game('casual'), 'host', 1, 2)).toBe(false);
+    expect(canConcede(game('casual'), 'spectator', 1, 1)).toBe(false);
+    expect(canConcede(game('casual', { phase: 'ending' }), 'player', 1, 1)).toBe(false);
+    const out = game('casual');
+    out.seats[0] = { ...out.seats[0]!, elimination_reason: 'concession' };
+    expect(canConcede(out, 'player', 1, 1)).toBe(false);
   });
 });

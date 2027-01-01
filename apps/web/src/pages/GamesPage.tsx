@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { errorMessage } from '../errors/message';
 import { GameHistory } from '../games/history/GameHistory';
 import { FILTER_NAMES } from '../games/history/filters';
 import { NewGameForm } from '../games/NewGameForm';
 import { useActivePlaygroup } from '../playgroups/useActivePlaygroup';
+import { useClearParamsOnSwitch } from '../playgroups/useClearParamsOnSwitch';
 
 function NewGame({ playgroupId, name }: { playgroupId: string; name: string }) {
   const [open, setOpen] = useState(false);
@@ -25,29 +26,11 @@ function NewGame({ playgroupId, name }: { playgroupId: string; name: string }) {
   );
 }
 
-/** Filters name players and decks of one playgroup: drop them when the active one changes. */
-function useClearFiltersOnSwitch(playgroupId: string | undefined) {
-  const [, setParams] = useSearchParams();
-  const previous = useRef(playgroupId);
-  useEffect(() => {
-    const before = previous.current;
-    if (playgroupId === undefined) return;
-    previous.current = playgroupId;
-    if (before === undefined || before === playgroupId) return;
-    setParams(
-      (current) => {
-        for (const name of FILTER_NAMES) current.delete(name);
-        return current;
-      },
-      { replace: true },
-    );
-  }, [playgroupId, setParams]);
-}
-
 /** `/games`: start or join a game, and browse the active playgroup's past ones (S-7.3.2). */
 export function GamesPage() {
   const { status, active, error, retry } = useActivePlaygroup();
-  useClearFiltersOnSwitch(active?.id);
+  // Filters name players and decks of one playgroup.
+  useClearParamsOnSwitch(active?.id, FILTER_NAMES);
 
   useEffect(() => {
     document.title = 'Games · MTG Stats';

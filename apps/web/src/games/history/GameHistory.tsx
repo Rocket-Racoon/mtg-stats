@@ -4,7 +4,8 @@ import { useGameHistory, usePlaygroupPlayers } from '@mtg-stats/api-client';
 import { errorMessage, errorRequestId } from '../../errors/message';
 import { useFetchAllPages } from '../../playgroups/useAllPages';
 import { itemsOf } from '../../playgroups/useActivePlaygroup';
-import { browserTimeZone, FILTER_NAMES, filtersFrom, type FilterName } from './filters';
+import { browserTimeZone } from '../../ui/dates';
+import { FILTER_NAMES, filtersFrom, type FilterName } from './filters';
 import { HistoryFilters } from './HistoryFilters';
 import { HistoryItem } from './HistoryItem';
 

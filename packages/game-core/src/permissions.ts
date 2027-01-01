@@ -42,3 +42,20 @@ export function canConcede(
   if (role !== 'host' && role !== 'player') return false;
   return state.seats.some((s) => s.seat === seat && s.elimination_reason === null);
 }
+
+/**
+ * "Deal damage" from `source` (S-6.4.4): the caller's own seat, or any seat for the host of a table
+ * run from one device (`host_all`). The source and its damage are credited together, so the seat
+ * must still be in the game.
+ */
+export function canDealFrom(
+  state: GameState,
+  role: RoomRole | null,
+  ownSeat: number | null,
+  source: number,
+): boolean {
+  if (state.phase !== 'active' && state.phase !== 'ending') return false;
+  if (!state.seats.some((s) => s.seat === source && s.elimination_reason === null)) return false;
+  if (role === 'host') return state.control_mode === 'host_all' || ownSeat === source;
+  return role === 'player' && ownSeat === source;
+}

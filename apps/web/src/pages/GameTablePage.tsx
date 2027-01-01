@@ -1,8 +1,10 @@
-import { canConcede, canPassTurn, type GameState } from '@mtg-stats/game-core';
+import { canConcede, canDealFrom, canPassTurn, type GameState } from '@mtg-stats/game-core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { EndGameDialog } from '../games/results/EndGameDialog';
 import { FinalResults, PendingResults } from '../games/results/EndOfGame';
+import { DamageDialog, type DamageRequest } from '../games/table/DamageDialog';
+import { damageEvent, rememberAmount, sourceKey, type Damage } from '../games/table/damage';
 import { TableAnnouncer, TableView } from '../games/table/TableView';
 import { TurnBar } from '../games/table/TurnBar';
 import { seatName } from '../games/table/seat-info';
@@ -50,6 +52,8 @@ function Table({
   const [showTable, setShowTable] = useState(false);
   const [concedeSeat, setConcedeSeat] = useState<number | null>(null);
   const concedeFocusRef = useRef<HTMLElement | null>(null);
+  const [deal, setDeal] = useState<DamageRequest | null>(null);
+  const dealFocusRef = useRef<HTMLElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   // The end of the game follows what the server has stored, not an optimistic change (S-6.7.1).
   const phase = live.confirmed?.phase;
@@ -66,6 +70,26 @@ function Table({
   ) {
     setConcedeSeat(null);
   }
+  // Closed once the source or the chosen target can no longer take part.
+  if (
+    deal !== null &&
+    !(
+      live.state &&
+      canDealFrom(live.state, role, live.seat, deal.source) &&
+      !live.state.seats.some((s) => s.seat === deal.target && s.elimination_reason !== null)
+    )
+  ) {
+    setDeal(null);
+  }
+  const askToDeal = useCallback((request: DamageRequest, opener: HTMLElement | null) => {
+    dealFocusRef.current = opener;
+    setDeal(request);
+  }, []);
+  const dealDamage = (damage: Damage) => {
+    setDeal(null);
+    if (!submit(damageEvent(damage)).ok) showRefused();
+    else rememberAmount(sourceKey(gameId, damage), damage.amount);
+  };
   const changeLife = useCallback(
     (seat: number, delta: number) => {
       if (!submit({ type: 'life_changed', payload: { seat, delta } }).ok) showRefused();
@@ -129,6 +153,7 @@ function Table({
               role={role}
               onLifeChange={changeLife}
               onConcede={askToConcede}
+              onDeal={askToDeal}
             />
           </div>
           {over && (
@@ -155,6 +180,16 @@ function Table({
             setEndOpen(false);
             if (!submit({ type: 'game_end_requested', payload }).ok) showRefused();
           }}
+        />
+      )}
+      {deal !== null && live.state && (
+        <DamageDialog
+          gameId={gameId}
+          state={live.state}
+          request={deal}
+          returnFocusRef={dealFocusRef}
+          onCancel={() => setDeal(null)}
+          onConfirm={dealDamage}
         />
       )}
       {concedeSeat !== null && (

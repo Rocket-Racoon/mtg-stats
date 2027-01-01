@@ -1,10 +1,16 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 
+export interface SeatMenuItem {
+  label: string;
+  /** `opener` is the menu button, which takes the focus back after a dialog. */
+  onSelect: (opener: HTMLElement | null) => void;
+}
+
 /**
- * The actions of the own seat (S-6.4.6), as a disclosure: a button that shows plain buttons, so
- * Tab, Enter and Space are all it needs. Escape closes it.
+ * The actions of a seat (S-6.4.6), as a disclosure: a button that shows plain buttons, so Tab,
+ * Enter and Space are all it needs. Escape closes it.
  */
-export function SeatMenu({ onConcede }: { onConcede: (opener: HTMLElement | null) => void }) {
+export function SeatMenu({ items }: { items: readonly SeatMenuItem[] }) {
   const [open, setOpen] = useState(false);
   const itemsId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -29,15 +35,18 @@ export function SeatMenu({ onConcede }: { onConcede: (opener: HTMLElement | null
       </button>
       {open && (
         <div id={itemsId}>
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              onConcede(toggleRef.current);
-            }}
-          >
-            Concede
-          </button>
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                item.onSelect(toggleRef.current);
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
       )}
     </div>

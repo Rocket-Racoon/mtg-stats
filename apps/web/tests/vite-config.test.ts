@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { mkdtempSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { createServer as createHttpServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -138,6 +140,57 @@ describe('vite config: SPA fallback (S-1.6.2 AC4)', () => {
       }
     } finally {
       await server.close();
+    }
+  }, 30_000);
+});
+
+describe('vite config: game socket proxy (S-6.3.2)', () => {
+  it.each([
+    ['', 'http://localhost:8000'],
+    ['https://api.example.test/api/v1', 'https://api.example.test'],
+    ['/api/v1', 'http://localhost:8000'],
+  ])('proxies /ws/ with upgrade for VITE_API_BASE_URL=%j', async (value, target) => {
+    vi.stubEnv('VITE_API_BASE_URL', value);
+    const cfg = await resolve('serve', 'development');
+    expect(cfg.server?.proxy?.['/ws/']).toEqual({ target, ws: true });
+  });
+
+  it('forwards a WebSocket upgrade on /ws/games/{id} to the API', async () => {
+    const paths: string[] = [];
+    const api = createHttpServer();
+    api.on('upgrade', (req, socket) => {
+      paths.push(req.url ?? '');
+      socket.end(
+        'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n',
+      );
+    });
+    await new Promise<void>((done) => api.listen(0, '127.0.0.1', done));
+    const { port } = api.address() as AddressInfo;
+    vi.stubEnv('VITE_API_BASE_URL', `http://127.0.0.1:${port}/api/v1`);
+    const server = await createServer({
+      configFile,
+      root: webRoot,
+      server: { port: 0, strictPort: false, hmr: false, watch: null },
+      logLevel: 'silent',
+    });
+    try {
+      await server.listen();
+      const url = new URL('/ws/games/abc', server.resolvedUrls?.local[0]);
+      const status = await new Promise<number | undefined>((done, fail) => {
+        const req = request(url, { headers: { connection: 'Upgrade', upgrade: 'websocket' } });
+        req.on('upgrade', (res, socket) => {
+          socket.destroy();
+          done(res.statusCode);
+        });
+        req.on('response', (res) => done(res.statusCode));
+        req.on('error', fail);
+        req.end();
+      });
+      expect(status).toBe(101);
+      expect(paths).toEqual(['/ws/games/abc']);
+    } finally {
+      await server.close();
+      api.close();
     }
   }, 30_000);
 });

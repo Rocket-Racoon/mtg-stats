@@ -40,6 +40,9 @@ export const S_6_1_5_TYPES = [
   'initiative_set',
 ] as const satisfies readonly EventType[];
 
+/** The event type whose handler S-6.1.7 specifies (CONTRACT.md 4.8). */
+export const S_6_1_7_TYPES = ['group_drain'] as const satisfies readonly EventType[];
+
 /** The types whose handlers are still no-ops. Shrinks as later stories land. */
 export const NO_OP_TYPES: readonly EventType[] = EVENT_TYPES.filter(
   (t) =>
@@ -47,6 +50,7 @@ export const NO_OP_TYPES: readonly EventType[] = EVENT_TYPES.filter(
     !(S_6_1_3_TYPES as readonly string[]).includes(t) &&
     !(S_6_1_4_TYPES as readonly string[]).includes(t) &&
     !(S_6_1_5_TYPES as readonly string[]).includes(t) &&
+    !(S_6_1_7_TYPES as readonly string[]).includes(t) &&
     t !== 'event_reverted', // S-6.6.1
 );
 

@@ -112,6 +112,7 @@ def play_steps() -> list[Step]:
         ("seat_moved", {"from": 1, "to": 4, "correction": True}),
         ("event_reverted", {"target_seq": 19}),  # the first life_changed ...
         ("event_reverted", {"target_seq": 25}),  # ... and its redo
+        ("group_drain", {"source_seat": 1, "amount": 2, "gain": True}),
     ]
 
 

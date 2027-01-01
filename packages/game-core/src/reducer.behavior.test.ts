@@ -228,9 +228,9 @@ describe('criterion 3: apply reads no clock, randomness or I/O', () => {
 });
 
 describe('every registered event type whose handler is still a no-op is accepted as one', () => {
-  it('has the 29 types of the registry, 19 of them with handlers (S-6.1.x, S-6.6.1)', () => {
+  it('has the 29 types of the registry, 20 of them with handlers (S-6.1.x, S-6.6.1)', () => {
     expect(EVENT_TYPES).toHaveLength(29);
-    expect(NO_OP_TYPES).toHaveLength(10);
+    expect(NO_OP_TYPES).toHaveLength(9);
   });
 
   it.each(NO_OP_TYPES)('%s from the initial state only advances last_seq', (type) => {

@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import { AppButton } from './AppButton';
 
-function goBackOrHome() {
+export function goBackOrHome() {
   if (router.canGoBack()) router.back();
   else router.replace('/');
 }

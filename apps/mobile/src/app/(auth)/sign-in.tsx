@@ -18,6 +18,11 @@ export default function SignIn() {
   const { status, signIn } = useSession();
   const mutation = useSignIn();
   const expired = useSessionStore((s) => s.notice === 'session-expired');
+  // The code of a join link that led here, so a guest doesn't type it again.
+  const pendingHref = useSessionStore((s) => s.pendingHref);
+  const pendingCode = pendingHref?.startsWith('/join/')
+    ? decodeURIComponent(pendingHref.slice('/join/'.length))
+    : undefined;
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<{ username?: string; password?: string }>({});
@@ -104,6 +109,13 @@ export default function SignIn() {
         label="I have an invite"
         onPress={() => router.push('/have-invite')}
         testID="sign-in-have-invite"
+      />
+      <AppButton
+        label="Join a game as a guest"
+        onPress={() =>
+          router.push(pendingCode ? { pathname: '/join', params: { code: pendingCode } } : '/join')
+        }
+        testID="sign-in-join-guest"
       />
       <AppButton label="About" onPress={() => router.push('/about')} testID="sign-in-about" />
     </ScrollView>

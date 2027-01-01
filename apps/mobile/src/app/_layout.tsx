@@ -76,7 +76,9 @@ export function RootNavigator() {
           {/* Reachable signed out: invite and reset links. */}
           <Stack.Screen name="invite/[token]" options={{ headerShown: true }} />
           <Stack.Screen name="reset/[token]" options={{ headerShown: true }} />
-          {/* Signed in only; the screen itself redirects a signed-out visitor (it keeps the link). */}
+          {/* Public: a guest joins by typing the code (S-6.2.2). */}
+          <Stack.Screen name="join/index" options={{ headerShown: true }} />
+          {/* A signed-out visitor without a guest seat is redirected by the screen itself. */}
           <Stack.Screen name="join/[code]" options={{ headerShown: true }} />
           {/* Dev-only route: not registered in production builds. */}
           <Stack.Protected guard={__DEV__}>

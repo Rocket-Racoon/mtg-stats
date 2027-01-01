@@ -1,7 +1,7 @@
 /** The path a signed-in user lands on. */
 export const LANDING_PATH = '/play';
 
-const PUBLIC_EXACT = new Set(['/', '/sign-in', '/have-invite', '/about']);
+const PUBLIC_EXACT = new Set(['/', '/sign-in', '/have-invite', '/about', '/join']);
 const PUBLIC_PREFIXES = ['/invite/', '/reset/'];
 
 /** Paths reachable signed out: they are never kept as a pending deep link. */

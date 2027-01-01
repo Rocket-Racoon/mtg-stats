@@ -11,6 +11,11 @@ the surrounding work does and the download never holds a database transaction op
 is different: only the caller writes it, in the same transaction as the data it loaded (see
 :class:`BulkDownload`), so a run is never ``success`` for data that was not committed.
 
+Index shape: the live API publishes ``jsonl_download_uri`` and ``compressed_size`` (a gzipped
+JSON Lines file, served without ``Content-Encoding``) instead of the ``download_uri`` and ``size``
+the story names. Both shapes are accepted; the downloaded bytes are kept as served, so a
+``.jsonl.gz`` file is not decompressed here.
+
 Completeness: the body is counted as it is written. What is checked is (1) the transport-level
 byte count (``num_bytes_downloaded``) against ``Content-Length``, and (2) for a body served
 without ``Content-Encoding``, the bytes written against the index ``size``. A body served with
@@ -118,11 +123,14 @@ def _parse_entry(kind: str, by_type: dict[str, list[Any]]) -> BulkFileInfo:
     if len(entries) > 1:
         raise BulkDownloadError(f"bulk-data has {len(entries)} {kind} entries")
     entry = entries[0]
-    uri, size = entry.get("download_uri"), entry.get("size")
+    uri_field, size_field = "download_uri", "size"
+    if uri_field not in entry and "jsonl_download_uri" in entry:
+        uri_field, size_field = "jsonl_download_uri", "compressed_size"
+    uri, size = entry.get(uri_field), entry.get(size_field)
     if not isinstance(uri, str) or not uri:
-        raise BulkDownloadError(f"{kind} entry has no download_uri")
+        raise BulkDownloadError(f"{kind} entry has no {uri_field}")
     if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
-        raise BulkDownloadError(f"{kind} entry has no valid size")
+        raise BulkDownloadError(f"{kind} entry has no valid {size_field}")
     return BulkFileInfo(kind, uri, _parse_updated_at(entry.get("updated_at")), size)
 
 
@@ -341,7 +349,8 @@ async def open_bulk_file(
     )
     name: str | None = None
     try:
-        fd, name = tempfile.mkstemp(prefix=f"scryfall-{info.kind}-", suffix=".json", dir=temp_dir)
+        suffix = ".jsonl.gz" if info.download_uri.endswith(".jsonl.gz") else ".json"
+        fd, name = tempfile.mkstemp(prefix=f"scryfall-{info.kind}-", suffix=suffix, dir=temp_dir)
         written = await _download(client, info, fd)
         download = BulkDownload(run_id, info, Path(name), written)
         yield download

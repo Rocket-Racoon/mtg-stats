@@ -522,3 +522,51 @@ async def test_large_download_streams_with_flat_memory(
     finally:
         tracemalloc.stop()
     assert peak < 8 * CHUNK_SIZE
+
+
+def live_entry(kind: str, body: bytes) -> dict[str, Any]:
+    """An entry as the live API publishes it today (gzipped JSON Lines)."""
+    return {
+        "object": "bulk_data",
+        "type": kind,
+        "updated_at": UPDATED.isoformat(),
+        "jsonl_download_uri": f"https://data.scryfall.io/{kind}/{kind}.jsonl.gz",
+        "compressed_size": len(body),
+    }
+
+
+async def test_live_index_shape_is_read_and_the_gzip_file_is_kept_as_served(
+    factory: Factory, tmp_path: Path
+) -> None:
+    body = gzip.compress(b'{"object": "card"}\n' * 100)
+    info = parse_bulk_index({"data": [live_entry("oracle_cards", body)]}, ("oracle_cards",))[
+        "oracle_cards"
+    ]
+    assert info.size == len(body)
+    server = Server(
+        httpx.Response(
+            200,
+            content=chunks(body),
+            headers={"Content-Length": str(len(body)), "Content-Type": "application/gzip"},
+        )
+    )
+    sessions = factory
+    async with (
+        server.client() as client,
+        open_bulk_file(client, info, session_factory=sessions, temp_dir=tmp_path) as download,
+    ):
+        assert download is not None
+        assert download.path.name.endswith(".jsonl.gz")
+        assert download.path.read_bytes() == body
+        async with sessions() as session:
+            await download.mark_success(session)
+            await session.commit()
+    assert list(tmp_path.iterdir()) == []  # noqa: ASYNC240
+
+
+@pytest.mark.parametrize("field", ["jsonl_download_uri", "compressed_size"])
+def test_live_index_entry_lacking_a_field_is_rejected(field: str) -> None:
+    broken = live_entry("oracle_cards", b"x")
+    del broken[field]
+    with pytest.raises(BulkDownloadError):
+        parse_bulk_index({"data": [broken]}, ("oracle_cards",))

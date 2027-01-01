@@ -1,7 +1,7 @@
 """games seats non_member
 
 Revision ID: 25fbabefe23c
-Revises: a6cc5c5856cb
+Revises: 877bfdae3982
 Create Date: 2027-01-01 06:39:34.868448+00:00
 """
 
@@ -14,7 +14,7 @@ from alembic import op
 import app.core.db
 
 revision: str = "25fbabefe23c"
-down_revision: str | None = "a6cc5c5856cb"
+down_revision: str | None = "877bfdae3982"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -53,4 +53,4 @@ Added here as they happen.
 
 ## Progress
 
-Merged in this run: #561 to #565, #567 to #572 and #574 to #578. On the web you can sign in, use the playgroup home, invite people, add guests and create a game. The API accepts and broadcasts game events, and the web has the sync engine. Still needed for a playable table: seating (S-6.2.2), start (S-6.2.6) and the table screens (F-6.4).
+Merged in this run: #561 to #565, #567 to #572 and #574 to #580. On the web you can sign in, use the playgroup home, invite people, add guests, create a game and open the live table. The API accepts and broadcasts events and seats people by join code. In progress: life controls (S-6.4.3, #581), starting a game (S-6.2.6) and the web join page.

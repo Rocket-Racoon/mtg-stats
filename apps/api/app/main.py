@@ -13,7 +13,7 @@ from app.core.db import dispose_engine, get_engine
 from app.core.errors import ERROR_RESPONSES, UnhandledErrorMiddleware, register_exception_handlers
 from app.core.jobs import close_jobs_pool
 from app.core.logging import configure_logging
-from app.core.openapi import generate_operation_id
+from app.core.openapi import document_guest_token_scheme, generate_operation_id
 from app.core.redis import close_redis, get_redis
 from app.core.request_id import RequestIDMiddleware
 from app.core.user_agent import api_version
@@ -66,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         swagger_ui_oauth2_redirect_url=f"{API_PREFIX}/docs/oauth2-redirect",
     )
     app.state.settings = settings
+    document_guest_token_scheme(app)
     # The jobs health endpoint (system) cannot import workers; the composition root hands it the
     # intervals derived from the schedule definitions (S-1.9.4).
     app.state.job_intervals_provider = scheduled_intervals

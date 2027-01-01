@@ -1,4 +1,9 @@
-import { SOCKET_CLOSE_CODES, type LocalEvent, type Seat } from '@mtg-stats/game-core';
+import {
+  SOCKET_CLOSE_CODES,
+  canChangeLife,
+  type LocalEvent,
+  type Seat,
+} from '@mtg-stats/game-core';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -102,7 +107,14 @@ export function GameScreen({
           send={send}
         />
       ) : null}
-      {playing && live.state ? <PersonalTable state={live.state} mySeat={mySeat} /> : null}
+      {playing && live.state ? (
+        <PersonalTable
+          state={live.state}
+          mySeat={mySeat}
+          canChange={mySeat !== null && canChangeLife(live.state, live.role, mySeat, mySeat)}
+          onLifeChange={(seat, delta) => send({ type: 'life_changed', payload: { seat, delta } })}
+        />
+      ) : null}
       <View style={styles.actions}>
         {over ? <AppButton label="Join another game" onPress={onLeave} /> : null}
         {over || phase === 'lobby' || !phase ? (

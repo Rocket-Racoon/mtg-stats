@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { AppButton } from '../components/AppButton';
+import { LifeControl } from './LifeControl';
 import {
   REASON_LABEL,
   commanderName,
@@ -88,10 +89,15 @@ function DetailSheet({
 export function PersonalTable({
   state,
   mySeat,
+  canChange = false,
+  onLifeChange,
 }: {
   state: GameState;
   /** Null for someone without a seat, who sees everyone compact. */
   mySeat: number | null;
+  /** Whether my life can be changed from this phone. */
+  canChange?: boolean;
+  onLifeChange?: (seat: number, delta: number) => void;
 }) {
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
@@ -147,12 +153,13 @@ export function PersonalTable({
           <Text style={styles.name}>
             {seatName(me)} (you){state.active_seat === me.seat ? ' · your turn' : ''}
           </Text>
-          <View
-            accessible
-            accessibilityLabel={seatLabel(state, me, damageReceived(state, me.seat))}
-          >
-            <Text style={styles.myLife}>{me.life}</Text>
-          </View>
+          <LifeControl
+            key={me.seat}
+            label={seatLabel(state, me, damageReceived(state, me.seat))}
+            life={me.life}
+            allowed={canChange}
+            onChange={(delta) => onLifeChange?.(me.seat, delta)}
+          />
           {me.elimination_reason ? (
             <Text>Eliminated: {REASON_LABEL[me.elimination_reason]}</Text>
           ) : null}
@@ -188,7 +195,6 @@ const styles = StyleSheet.create({
   // The same flex as the opponents: half of the table, whichever way the phone is held.
   mine: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, padding: 8 },
   name: { fontSize: 18, fontWeight: '600' },
-  myLife: { fontSize: 96, fontWeight: '700' },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
   sheet: {
     maxHeight: '70%',

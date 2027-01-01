@@ -115,9 +115,17 @@ async def get_by_event_id(session: AsyncSession, game_id: UUID, event_id: UUID) 
 
 
 async def read_since(
-    session: AsyncSession, game_id: UUID, seq: int, limit: int | None = None
+    session: AsyncSession,
+    game_id: UUID,
+    seq: int,
+    limit: int | None = None,
+    *,
+    types: tuple[str, ...] | None = None,
 ) -> list[GameEvent]:
-    """Events of ``game_id`` with ``seq`` greater than the given one, in ascending ``seq``."""
+    """Events of ``game_id`` with ``seq`` greater than the given one, in ascending ``seq``.
+
+    ``types``, when given, keeps only events of those types.
+    """
     if limit is not None and limit < 0:
         raise ValueError("limit must not be negative")
     statement = (
@@ -125,6 +133,8 @@ async def read_since(
         .where(GameEvent.game_id == game_id, GameEvent.seq > seq)
         .order_by(GameEvent.seq)
     )
+    if types is not None:
+        statement = statement.where(GameEvent.type.in_(types))
     if limit is not None:
         statement = statement.limit(limit)
     return list((await session.execute(statement)).scalars())

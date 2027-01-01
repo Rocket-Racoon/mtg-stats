@@ -38,11 +38,11 @@ def _parent() -> str:
     return parent
 
 
-def test_the_revision_is_part_of_the_single_migration_history() -> None:
-    scripts = ScriptDirectory.from_config(alembic_config())
-    heads = scripts.get_heads()
-    assert len(heads) == 1
-    assert REVISION in {r.revision for r in scripts.iterate_revisions(heads[0], "base")}
+def test_the_revision_is_in_the_single_head_history() -> None:
+    script = ScriptDirectory.from_config(alembic_config())
+    heads = script.get_heads()
+    assert len(heads) == 1  # one linear history; later stories add revisions on top
+    assert REVISION in {r.revision for r in script.iterate_revisions(heads[0], "base")}
 
 
 def test_pre_existing_rows_are_backfilled_with_the_python_function_and_the_column_is_required(

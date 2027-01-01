@@ -1462,6 +1462,12 @@
       }
     },
     "securitySchemes": {
+      "GuestGameToken": {
+        "bearerFormat": "JWT",
+        "description": "Game-scoped token for a guest's device (S-2.3.2), sent as `Authorization: Bearer`. It carries `type=guest`, `player_id` and `game_id`, and is accepted only on that game's player actions. It lasts until 24 hours after the game ends or is abandoned, and never beyond a 7-day hard cap. It is rejected everywhere else, `/auth/refresh` included, and cannot be refreshed.",
+        "scheme": "bearer",
+        "type": "http"
+      },
       "HTTPBearer": {
         "description": "Access token from POST /auth/login.",
         "scheme": "bearer",

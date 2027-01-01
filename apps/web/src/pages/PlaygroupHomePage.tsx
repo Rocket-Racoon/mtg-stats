@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { usePlaygroup, usePlaygroupPlayers, type PlaygroupPlayer } from '@mtg-stats/api-client';
 import { errorMessage, errorRequestId } from '../errors/message';
 import { ActionSlot } from '../playgroups/ActionSlot';
+import { InvitePanel } from '../playgroups/InvitePanel';
 import { useActivePlaygroupStore } from '../playgroups/active-store';
 import { isNotFound } from '../playgroups/useActivePlaygroup';
 import { groupRoster, readableTextColor } from '../playgroups/roster';
@@ -164,7 +165,10 @@ export function PlaygroupHomePage() {
         <p>
           <Link to="/playgroups">All your playgroups</Link>
         </p>
-        <ActionSlot action="invites.manage" role={role} title="Invite people" />
+        <ActionSlot action="invites.manage" role={role} title="Invite people">
+          {/* Keyed: a one-time link must never carry over to another playgroup. */}
+          <InvitePanel key={data.id} playgroupId={data.id} />
+        </ActionSlot>
         <ActionSlot action="playgroup.edit" role={role} title="Name and description" />
         <ActionSlot action="houseRules.edit" role={role} title="House rules" />
         <ActionSlot action="guests.add" role={role} title="Add a guest" />

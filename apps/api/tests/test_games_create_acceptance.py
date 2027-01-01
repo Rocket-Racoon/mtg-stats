@@ -18,6 +18,8 @@ from app.playgroups import services as playgroup_services
 from tests.factories import PlaygroupFactory, create
 from tests.playgroup_support import join, make_user
 
+pytestmark = pytest.mark.usefixtures("app_schema")
+
 SHORT_CODE_ALPHABET = set("23456789ABCDEFGHJKMNPQRSTUVWXYZ")
 
 

@@ -94,6 +94,9 @@ export function stubWorld(world: World): Call[] {
         if (!roster) return failure(404, 'not_found');
         return json(page(roster, world.playersPageSize, url.searchParams.get('cursor')));
       }
+      if (/^\/api\/v1\/playgroups\/[^/]+\/invites$/.test(call.path) && call.method === 'GET') {
+        return json({ items: [], next_cursor: null });
+      }
       if (call.path === '/api/v1/auth/refresh') return failure(401, 'invalid_refresh');
       return failure(404, 'not_found');
     }),

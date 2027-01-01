@@ -5,6 +5,10 @@ import { cursorPageOptions } from '../pagination';
 import { playgroupScopedKey, queryKey } from '../query-keys';
 
 type PlaygroupCreate = components['schemas']['PlaygroupCreate'];
+type InviteCreate = components['schemas']['InviteCreate'];
+export type Invite = components['schemas']['InviteOut'];
+export type InvitePage = components['schemas']['InvitePageOut'];
+export type InviteCreated = components['schemas']['InviteCreated'];
 export type Playgroup = components['schemas']['PlaygroupOut'];
 export type PlaygroupPage = components['schemas']['PlaygroupPageOut'];
 export type PlaygroupRole = Playgroup['role'];
@@ -22,6 +26,11 @@ export const playgroupKeys = {
   detail: (playgroupId: string) => playgroupScopedKey('playgroups', 'detail', playgroupId),
   /** `['playgroups', 'players', {playgroupId}]`: the roster (members, then guests). */
   players: (playgroupId: string) => playgroupScopedKey('playgroups', 'players', playgroupId),
+  /** `['playgroups', 'invites', {playgroupId}]`: the playgroup's invites, newest first. */
+  invites: (playgroupId: string) => playgroupScopedKey('playgroups', 'invites', playgroupId),
+  /** `['playgroups', 'deadInviteMembership', {token}]`: see `useDeadInviteMembership`. */
+  deadInviteMembership: (token: string) =>
+    queryKey('playgroups', 'deadInviteMembership', { token }),
 };
 
 /** `GET /api/v1/playgroups`: every playgroup the caller belongs to, with their role, by cursor. */
@@ -109,5 +118,78 @@ export function useJoinWithInvite() {
     mutationFn: (token: string): Promise<InviteJoinResult> =>
       client.POST('/api/v1/invites/join', { body: { token } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: playgroupKeys.list() }),
+  });
+}
+
+/** `GET /api/v1/playgroups/{id}/invites`: owner or admin only, by cursor. Never carries tokens. */
+export function usePlaygroupInvites(playgroupId: string) {
+  const client = useApiClient();
+  return useInfiniteQuery(
+    cursorPageOptions({
+      queryKey: playgroupKeys.invites(playgroupId),
+      fetchPage: (cursor, signal): Promise<InvitePage> =>
+        client.GET('/api/v1/playgroups/{playgroup_id}/invites', {
+          params: {
+            path: { playgroup_id: playgroupId },
+            query: cursor === null ? {} : { cursor },
+          },
+          signal,
+        }),
+    }),
+  );
+}
+
+/**
+ * `POST /api/v1/playgroups/{id}/invites`: resolves to the new invite with its one-time `url`
+ * (the server builds it; only a hash of the token is kept). The result is not cached once unused
+ * (`gcTime: 0`). Errors are shown inline, so the global toast is off.
+ */
+export function useCreatePlaygroupInvite(playgroupId: string) {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    gcTime: 0,
+    meta: { errorToast: false },
+    mutationFn: (body: InviteCreate): Promise<InviteCreated> =>
+      client.POST('/api/v1/playgroups/{playgroup_id}/invites', {
+        params: { path: { playgroup_id: playgroupId } },
+        body,
+      }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: playgroupKeys.invites(playgroupId) }),
+  });
+}
+
+/** `POST /api/v1/playgroups/{id}/invites/{invite_id}/revoke`: idempotent, owner or admin only. */
+export function useRevokePlaygroupInvite(playgroupId: string) {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { errorToast: false },
+    mutationFn: (inviteId: string): Promise<Invite> =>
+      client.POST('/api/v1/playgroups/{playgroup_id}/invites/{invite_id}/revoke', {
+        params: { path: { playgroup_id: playgroupId, invite_id: inviteId } },
+      }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: playgroupKeys.invites(playgroupId) }),
+  });
+}
+
+/**
+ * For a signed-in visitor whose invite preview answered 410: `POST /api/v1/invites/join` answers
+ * `already_member: true` to a member of the invite's playgroup whatever the invite's state, and
+ * a dead invite never creates a membership, so asking is safe. Anyone else gets the 410 again.
+ * Use it only once the preview has said the invite is dead.
+ */
+export function useDeadInviteMembership(token: string) {
+  const client = useApiClient();
+  return useQuery({
+    queryKey: playgroupKeys.deadInviteMembership(token),
+    enabled: token !== '',
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+    queryFn: (): Promise<InviteJoinResult> =>
+      client.POST('/api/v1/invites/join', { body: { token } }),
   });
 }

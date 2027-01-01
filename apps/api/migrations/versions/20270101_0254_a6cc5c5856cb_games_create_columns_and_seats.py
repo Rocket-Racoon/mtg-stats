@@ -1,7 +1,7 @@
 """games create columns and seats
 
 Revision ID: a6cc5c5856cb
-Revises: 5a1c3e7d9b42
+Revises: 52073ac56674
 Create Date: 2027-01-01 02:54:09.971762+00:00
 """
 
@@ -14,7 +14,7 @@ from alembic import op
 import app.core.db
 
 revision: str = "a6cc5c5856cb"
-down_revision: str | None = "5a1c3e7d9b42"
+down_revision: str | None = "52073ac56674"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -14,6 +14,8 @@ from app.playgroups import services as playgroup_services
 from tests.factories import PlaygroupFactory, create
 from tests.playgroup_support import join, make_user
 
+pytestmark = pytest.mark.usefixtures("app_schema")
+
 
 async def _access(db_session: AsyncSession) -> playgroup_services.MembershipInfo:
     playgroup = await create(db_session, PlaygroupFactory)

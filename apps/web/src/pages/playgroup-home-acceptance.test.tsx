@@ -814,7 +814,10 @@ describe('AC3: actions by role (hidden means not in the DOM)', () => {
       }
       // Not merely hidden: no element carries these slots, `hidden`, aria-hidden or display none.
       expect(document.querySelectorAll('[data-slot]')).toHaveLength(allowed.length);
-      expect(screen.queryAllByText('Coming soon.')).toHaveLength(allowed.length);
+      // S-2.4.2 filled the invite slot; the others still wait for their stories.
+      expect(screen.queryAllByText('Coming soon.')).toHaveLength(
+        allowed.filter((title) => title !== 'Invite people').length,
+      );
       const manage = within(screen.getByRole('region', { name: 'Manage' }));
       expect(manage.getAllByRole('heading').map((h) => h.textContent)).toEqual([
         'Manage',

@@ -50,13 +50,20 @@ export type { InvitePreview, TokenResponse } from './hooks/auth';
 export {
   playgroupKeys,
   useCreatePlaygroup,
+  useCreatePlaygroupInvite,
+  useDeadInviteMembership,
   useJoinWithInvite,
   usePlaygroup,
+  usePlaygroupInvites,
   usePlaygroupPlayers,
   usePlaygroups,
+  useRevokePlaygroupInvite,
 } from './hooks/playgroups';
 export type {
+  Invite,
+  InviteCreated,
   InviteJoinResult,
+  InvitePage,
   Playgroup,
   PlaygroupPage,
   PlaygroupPlayer,

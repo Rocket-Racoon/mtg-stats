@@ -1,11 +1,12 @@
 import { useJoinGame } from '@mtg-stats/api-client';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text } from 'react-native';
 import { AppButton } from '../components/AppButton';
 import { goBackOrHome } from '../components/DeepLinkScreen';
 import { FormError, TextField, type TextInputInstance } from '../components/TextField';
 import { useSession } from '../session/SessionProvider';
 import { requireValue, validateDisplayName } from '../session/validation';
+import { GameScreen } from './GameScreen';
 import { useGuestSeats } from './guestSeats';
 import { joinErrors, type JoinErrors } from './joinErrors';
 
@@ -33,6 +34,7 @@ export function JoinGame({ initialCode = '' }: { initialCode?: string }) {
   const seats = useGuestSeats((s) => s.seats);
   const load = useGuestSeats((s) => s.load);
   const save = useGuestSeats((s) => s.save);
+  const forget = useGuestSeats((s) => s.forget);
   const [code, setCode] = useState(initialCode);
   const [name, setName] = useState('');
   const [errors, setErrors] = useState<JoinErrors>({});
@@ -97,14 +99,18 @@ export function JoinGame({ initialCode = '' }: { initialCode?: string }) {
   };
 
   if (seated) {
+    const leave = () => {
+      if (seated.guestToken) forget(seated.code);
+      setCode('');
+      setSeated(null);
+    };
     return (
-      <View style={styles.container}>
-        <Text accessibilityRole="header" style={styles.title}>
-          You&apos;re seated
-        </Text>
-        <Text testID="join-seated">Game {seated.code}</Text>
-        <AppButton label="Back to app" onPress={goBackOrHome} />
-      </View>
+      <GameScreen
+        key={seated.gameId}
+        gameId={seated.gameId}
+        guestToken={seated.guestToken}
+        onLeave={leave}
+      />
     );
   }
 

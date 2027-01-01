@@ -110,6 +110,8 @@ def play_steps() -> list[Step]:
         ("turn_passed", {}),
         ("turn_passed", {}),
         ("seat_moved", {"from": 1, "to": 4, "correction": True}),
+        ("event_reverted", {"target_seq": 19}),  # the first life_changed ...
+        ("event_reverted", {"target_seq": 25}),  # ... and its redo
     ]
 
 

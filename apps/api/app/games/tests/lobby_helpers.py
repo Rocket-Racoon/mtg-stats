@@ -44,6 +44,7 @@ NO_OP_TYPES: tuple[str, ...] = tuple(
     and t not in S_6_1_3_TYPES
     and t not in S_6_1_4_TYPES
     and t not in S_6_1_5_TYPES
+    and t != "event_reverted"  # S-6.6.1
 )
 
 DEFAULT_SETTINGS = Settings(

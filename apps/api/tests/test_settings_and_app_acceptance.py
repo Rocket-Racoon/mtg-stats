@@ -11,6 +11,7 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi import Response
+from fastapi.routing import APIWebSocketRoute
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
@@ -234,6 +235,10 @@ def test_docs_are_not_served_at_the_root(monkeypatch: pytest.MonkeyPatch) -> Non
     assert client.get("/redoc").status_code == 404
 
 
+def _is_websocket_under_ws(route: object) -> bool:
+    return isinstance(route, APIWebSocketRoute) and route.path.startswith("/ws/")
+
+
 def test_every_route_is_mounted_under_api_v1(monkeypatch: pytest.MonkeyPatch) -> None:
     app = create_app(_make(monkeypatch, "test"))
     assert app.routes, "the app must expose at least the OpenAPI route"
@@ -241,7 +246,10 @@ def test_every_route_is_mounted_under_api_v1(monkeypatch: pytest.MonkeyPatch) ->
         path = getattr(route, "path", None)
         if path is None:
             # An included router: the domain routers are mounted through it.
-            path = route.original_router.prefix  # type: ignore[attr-defined]
+            router = route.original_router  # type: ignore[attr-defined]
+            if all(_is_websocket_under_ws(r) for r in router.routes):
+                continue  # S-6.3.2: the live-game socket is at /ws (architecture section 1)
+            path = router.prefix
         assert path.startswith("/api/v1"), path
 
 

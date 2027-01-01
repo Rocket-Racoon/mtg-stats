@@ -218,8 +218,32 @@ async def test_a_failed_run_changes_no_cards_and_records_the_object_index(
     assert message in run.error
 
 
-async def test_a_database_rejection_names_the_batch(factory: Factory, tmp_path: Path) -> None:
-    objects = [card(0), card(1), card(2, cmc=10**12, id=str(uuid4()))]
-    with pytest.raises(BulkReadError, match="batch of objects 2 to 2"):
+async def test_a_database_rejection_records_the_index_of_the_object(
+    factory: Factory, tmp_path: Path
+) -> None:
+    objects = [card(0), card(1), card(2), card(3, cmc=10**12, id=str(uuid4())), card(4)]
+    with pytest.raises(BulkReadError, match="index 3: rejected by the database"):
         await load(factory, write(tmp_path / "f", objects, shape="jsonl"), batch_size=2)
     assert await card_names(factory) == []
+
+
+@pytest.mark.parametrize("column", ["name", "cmc"])
+async def test_a_null_in_a_non_null_column_records_the_index_of_the_object(
+    factory: Factory, tmp_path: Path, column: str
+) -> None:
+    objects = [card(0), card(1), card(2, **{column: None})]
+    with pytest.raises(BulkReadError, match=f"index 2: {column} is null"):
+        await load(factory, write(tmp_path / "f", objects, shape="jsonl"))
+    assert await card_names(factory) == []
+
+
+@pytest.mark.parametrize("bad", [{"name": None}, {"cmc": 10**12}, {"id": "x"}])
+async def test_a_failed_load_closes_the_file(
+    factory: Factory, tmp_path: Path, bad: dict[str, Any]
+) -> None:
+    objects = [card(0, **bad)] + [card(n) for n in range(1, 5)]
+    path = write(tmp_path / "f", objects, shape="jsonl", gzipped=True)
+    with pytest.raises(BulkReadError) as caught:
+        await load(factory, path, batch_size=2)
+    assert caught.value.index == 0
+    path.unlink()  # Windows refuses while the reader still holds the file open

@@ -1,4 +1,10 @@
-import { canConcede, canDealFrom, canPassTurn, type GameState } from '@mtg-stats/game-core';
+import {
+  canConcede,
+  canDealFrom,
+  canPassTurn,
+  type GameState,
+  type LocalEvent,
+} from '@mtg-stats/game-core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { EndGameDialog } from '../games/results/EndGameDialog';
@@ -92,11 +98,15 @@ function Table({
     if (!submit(damageEvent(damage)).ok) showRefused();
     else rememberAmount(sourceKey(gameId, damage), damage.amount);
   };
-  const changeLife = useCallback(
-    (seat: number, delta: number) => {
-      if (!submit({ type: 'life_changed', payload: { seat, delta } }).ok) showRefused();
+  const send = useCallback(
+    (event: LocalEvent) => {
+      if (!submit(event).ok) showRefused();
     },
     [submit],
+  );
+  const changeLife = useCallback(
+    (seat: number, delta: number) => send({ type: 'life_changed', payload: { seat, delta } }),
+    [send],
   );
   const askToConcede = useCallback((seat: number, opener: HTMLElement | null) => {
     concedeFocusRef.current = opener;
@@ -156,6 +166,7 @@ function Table({
               onLifeChange={changeLife}
               onConcede={askToConcede}
               onDeal={askToDeal}
+              onSend={send}
             />
           </div>
           {over && (

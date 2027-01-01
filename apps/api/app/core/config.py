@@ -86,6 +86,10 @@ class Settings(BaseSettings):
     public_max_requests_per_ip: int = Field(
         default=30, ge=1, validation_alias="PUBLIC_MAX_REQUESTS_PER_IP"
     )
+    join_max_failed_per_ip: int = Field(default=10, ge=1, validation_alias="JOIN_MAX_FAILED_PER_IP")
+    join_failed_window_seconds: int = Field(
+        default=60, ge=1, validation_alias="JOIN_FAILED_WINDOW_SECONDS"
+    )
     rate_limit_window_seconds: int = Field(
         default=900, ge=1, validation_alias="RATE_LIMIT_WINDOW_SECONDS"
     )

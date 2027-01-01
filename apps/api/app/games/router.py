@@ -7,15 +7,18 @@ messages are described in ``app.games.socket_schemas``.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Body, WebSocket
+from fastapi import APIRouter, Body, Depends, Request, WebSocket
 
+from app.core.auth import optional_bearer_token
 from app.core.db import SessionDep
+from app.core.rate_limit import client_ip
 from app.core.websocket import SocketSessionsDep, SocketTimingDep
 from app.games import services
-from app.games.schemas import GameCreate, GameOut, GameSeatOut
+from app.games.schemas import GameCreate, GameJoin, GameJoinOut, GameOut, GameSeatOut
 from app.playgroups import services as playgroup_services
 
 router = APIRouter(prefix="/playgroups", tags=["games"])
+join_router = APIRouter(prefix="/games", tags=["games"])
 socket_router = APIRouter()
 
 
@@ -57,6 +60,33 @@ async def create_game(
         last_seq=game.last_seq,
         created_at=game.created_at,
     )
+
+
+@join_router.post("/join", summary="Join a game by short code")
+async def join_game(
+    body: GameJoin,
+    request: Request,
+    token: Annotated[str | None, Depends(optional_bearer_token)],
+    session: SessionDep,
+) -> GameJoinOut:
+    """Take the next free seat of the game with this code.
+
+    With a user access token the caller is seated under their own account (member of the
+    playgroup or not). Without a token, `display_name` creates a guest player and the response
+    carries its game-scoped `guest_token`. Sending that token again returns the same seat.
+
+    Errors: 404 `invalid_code`; 409 `spectate_only` (`details.reason` is `table_full` or
+    `game_started`) or `player_name_taken`; 422 `display_name_required` or a bad name; 429
+    `rate_limited` after 10 failed codes from one IP in a minute.
+    """
+    joined = await services.join_by_code(
+        session,
+        code=body.code,
+        client_ip=client_ip(request),
+        token=token,
+        display_name=body.display_name,
+    )
+    return GameJoinOut.model_validate(joined, from_attributes=True)
 
 
 @socket_router.websocket("/ws/games/{game_id}")

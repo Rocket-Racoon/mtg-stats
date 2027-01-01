@@ -49,6 +49,35 @@ class GameSeatOut(BaseModel):
     name: str
 
 
+class GameJoin(BaseModel):
+    """Join a game with its short code."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(max_length=32, description="Case-insensitive.")
+    display_name: str | None = Field(
+        default=None,
+        max_length=200,
+        description="Required without an account: the guest's name (1-32 characters).",
+    )
+
+
+class GameJoinOut(BaseModel):
+    """The caller's seat. Open the game's WebSocket room to see the lobby."""
+
+    game_id: UUID
+    player_id: UUID
+    seat: int
+    status: GameStatus
+    last_seq: int
+    already_seated: bool
+    guest_token: str | None = Field(
+        default=None,
+        description="Only when a guest was just created: the game-scoped token for this game.",
+    )
+    guest_token_expires_at: datetime | None = None
+
+
 class GameOut(BaseModel):
     """A game."""
 

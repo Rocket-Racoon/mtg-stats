@@ -187,6 +187,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/games/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join a game by short code
+         * @description Take the next free seat of the game with this code.
+         *
+         *     With a user access token the caller is seated under their own account (member of the
+         *     playgroup or not). Without a token, `display_name` creates a guest player and the response
+         *     carries its game-scoped `guest_token`. Sending that token again returns the same seat.
+         *
+         *     Errors: 404 `invalid_code`; 409 `spectate_only` (`details.reason` is `table_full` or
+         *     `game_started`) or `player_name_taken`; 422 `display_name_required` or a bad name; 429
+         *     `rate_limited` after 10 failed codes from one IP in a minute.
+         */
+        post: operations["games_join_game"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/jobs": {
         parameters: {
             query?: never;
@@ -767,6 +795,56 @@ export interface components {
              * @enum {string}
              */
             trust_mode: "casual" | "strict";
+        };
+        /**
+         * GameJoin
+         * @description Join a game with its short code.
+         */
+        GameJoin: {
+            /**
+             * Code
+             * @description Case-insensitive.
+             */
+            code: string;
+            /**
+             * Display Name
+             * @description Required without an account: the guest's name (1-32 characters).
+             */
+            display_name?: string | null;
+        };
+        /**
+         * GameJoinOut
+         * @description The caller's seat. Open the game's WebSocket room to see the lobby.
+         */
+        GameJoinOut: {
+            /** Already Seated */
+            already_seated: boolean;
+            /**
+             * Game Id
+             * Format: uuid
+             */
+            game_id: string;
+            /**
+             * Guest Token
+             * @description Only when a guest was just created: the game-scoped token for this game.
+             */
+            guest_token?: string | null;
+            /** Guest Token Expires At */
+            guest_token_expires_at?: string | null;
+            /** Last Seq */
+            last_seq: number;
+            /**
+             * Player Id
+             * Format: uuid
+             */
+            player_id: string;
+            /** Seat */
+            seat: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "lobby" | "active" | "ending" | "finished" | "abandoned";
         };
         /**
          * GameOut
@@ -2181,6 +2259,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    games_join_game: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GameJoin"];
+            };
+        };
+        responses: {
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameJoinOut"];
                 };
             };
             /** @description Unauthorized */

@@ -15,6 +15,7 @@ from app.playgroups.services.guests import (
     GuestInfo,
     PlayerNameTakenError,
     add_guest,
+    add_guest_by_code,
     rename_guest,
 )
 from app.playgroups.services.house_rules import HouseRulesInfo, get_house_rules, set_house_rules
@@ -92,6 +93,7 @@ __all__ = [
     "PlaygroupPlayerPage",
     "TransferOwnershipFirstError",
     "add_guest",
+    "add_guest_by_code",
     "change_member_role",
     "consume_invite",
     "create_invite",

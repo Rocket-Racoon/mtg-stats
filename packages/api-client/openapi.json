@@ -157,6 +157,108 @@
         "title": "GameCreate",
         "type": "object"
       },
+      "GameJoin": {
+        "additionalProperties": false,
+        "description": "Join a game with its short code.",
+        "properties": {
+          "code": {
+            "description": "Case-insensitive.",
+            "maxLength": 32,
+            "title": "Code",
+            "type": "string"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required without an account: the guest's name (1-32 characters).",
+            "title": "Display Name"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "GameJoin",
+        "type": "object"
+      },
+      "GameJoinOut": {
+        "description": "The caller's seat. Open the game's WebSocket room to see the lobby.",
+        "properties": {
+          "already_seated": {
+            "title": "Already Seated",
+            "type": "boolean"
+          },
+          "game_id": {
+            "format": "uuid",
+            "title": "Game Id",
+            "type": "string"
+          },
+          "guest_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only when a guest was just created: the game-scoped token for this game.",
+            "title": "Guest Token"
+          },
+          "guest_token_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guest Token Expires At"
+          },
+          "last_seq": {
+            "title": "Last Seq",
+            "type": "integer"
+          },
+          "player_id": {
+            "format": "uuid",
+            "title": "Player Id",
+            "type": "string"
+          },
+          "seat": {
+            "title": "Seat",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "lobby",
+              "active",
+              "ending",
+              "finished",
+              "abandoned"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "game_id",
+          "player_id",
+          "seat",
+          "status",
+          "last_seq",
+          "already_seated"
+        ],
+        "title": "GameJoinOut",
+        "type": "object"
+      },
       "GameOut": {
         "description": "A game.",
         "properties": {
@@ -2350,6 +2452,133 @@
         "summary": "Register with an invite link",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/games/join": {
+      "post": {
+        "description": "Take the next free seat of the game with this code.\n\nWith a user access token the caller is seated under their own account (member of the\nplaygroup or not). Without a token, `display_name` creates a guest player and the response\ncarries its game-scoped `guest_token`. Sending that token again returns the same seat.\n\nErrors: 404 `invalid_code`; 409 `spectate_only` (`details.reason` is `table_full` or\n`game_started`) or `player_name_taken`; 422 `display_name_required` or a bad name; 429\n`rate_limited` after 10 failed codes from one IP in a minute.",
+        "operationId": "games_join_game",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GameJoin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameJoinOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Join a game by short code",
+        "tags": [
+          "games"
         ]
       }
     },

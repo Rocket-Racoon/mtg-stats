@@ -1,4 +1,5 @@
-"""Argument parsing and the operator commands (S-2.1.1, S-2.1.11, S-6.3.8, S-7.1.1).
+"""Argument parsing and the operator commands (S-2.1.1, S-2.1.11, S-3.1.8, S-6.3.8,
+S-7.1.1).
 
 The password only ever comes from a hidden prompt: there is no option or environment variable
 for it, so it never reaches the shell history, ``argv`` or the logs.
@@ -16,6 +17,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cards.services import BulkReadError, load_sample_cards
 from app.core.config import get_settings
 from app.core.db import dispose_engine, get_sessionmaker
 from app.core.errors import DomainError
@@ -80,6 +82,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="report a mismatch (exit 3) without writing anything",
     )
     sub.add_parser("rebuild-stats", help="recompute every stats fact from the saved results")
+    cards = sub.add_parser("sync-cards", help="load card data")
+    cards.add_argument(
+        "--sample",
+        action="store_true",
+        required=True,
+        help="load the bundled sample set, without any download (not in prod)",
+    )
     return parser
 
 
@@ -228,6 +237,21 @@ async def _rebuild_stats(factory: SessionFactory, out: TextIO) -> int:
     return 0
 
 
+async def _sync_sample(factory: SessionFactory, out: TextIO, err: TextIO) -> int:
+    if get_settings().app_env == "prod":
+        print("error: The sample card set cannot be loaded in prod.", file=err)
+        return 1
+    async with factory() as session:
+        try:
+            cards, printings = await load_sample_cards(session)
+            await session.commit()
+        except BaseException:
+            await session.rollback()
+            raise
+    print(f"Loaded the sample: {cards} cards, {printings} printings.", file=out)
+    return 0
+
+
 async def run(
     argv: Sequence[str],
     *,
@@ -252,6 +276,8 @@ async def run(
     try:
         if args.command == "rebuild-state":
             code = await _rebuild_state(args, factory, out)
+        elif args.command == "sync-cards":
+            code = await _sync_sample(factory, out, err)
         elif args.command == "rebuild-stats":
             code = await _rebuild_stats(factory, out)
         elif args.command == "create-admin":
@@ -275,7 +301,7 @@ async def run(
     except DomainError as exc:
         print(f"error: {exc.message}", file=err)
         return 1
-    except RebuildError as exc:
+    except (RebuildError, BulkReadError) as exc:
         print(f"error: {exc}", file=err)
         return 1
     except Exception as exc:

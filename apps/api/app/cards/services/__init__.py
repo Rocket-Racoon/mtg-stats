@@ -29,6 +29,7 @@ from app.cards.services.queries import (
     legality_changes_since,
     list_printings,
 )
+from app.cards.services.sample import load_sample_cards
 
 __all__ = [
     "BulkDownload",
@@ -53,6 +54,7 @@ __all__ = [
     "list_printings",
     "load_cards",
     "load_printings",
+    "load_sample_cards",
     "mark_follow_ups_enqueued",
     "open_bulk_file",
     "run_bulk_sync",

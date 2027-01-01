@@ -10,17 +10,24 @@ import {
 } from '@dnd-kit/core';
 
 /** What is being dragged over the table. */
+export type Token = 'monarch' | 'initiative';
+
 export type DragData =
-  { type: 'commander'; seat: number; commander: number } | { type: 'life'; seat: number };
+  | { type: 'commander'; seat: number; commander: number }
+  | { type: 'life'; seat: number }
+  | { type: 'token'; token: Token; holder: number | null };
 
 /** A seat panel as a drop target. */
 export interface SeatDropData {
   seat: number;
   eliminated: boolean;
+  /** This device may make the seat the monarch or give it the initiative. */
+  canTake: boolean;
 }
 
 export function accepts(drag: DragData | undefined, target: SeatDropData | undefined): boolean {
   if (!drag || !target || target.eliminated) return false;
+  if (drag.type === 'token') return target.canTake && target.seat !== drag.holder;
   return target.seat !== drag.seat;
 }
 

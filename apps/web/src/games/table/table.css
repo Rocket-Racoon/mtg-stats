@@ -161,6 +161,79 @@
   white-space: nowrap;
 }
 
+/* The end of the game (S-6.7.1, S-6.7.3). `contents` keeps the seats a child of the page. */
+.table-view {
+  display: contents;
+}
+
+.table-view[hidden] {
+  display: none;
+}
+
+.ending-banner {
+  padding: 0.25rem 0.5rem;
+  border: 2px solid var(--accent);
+  border-radius: 0.25rem;
+}
+
+.results {
+  width: 100%;
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.result-field {
+  margin: 0.5rem 0;
+}
+
+.edited-mark {
+  padding: 0 0.375rem;
+  border-radius: 0.25rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.875rem;
+}
+
+.placements {
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.placements li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  background: var(--bg);
+}
+
+.placements button {
+  min-height: 2.75rem;
+}
+
+.placements button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.placements button[aria-disabled='true'],
+.results button[type='submit'][aria-disabled='true'] {
+  opacity: 0.5;
+}
+
+.placement-name {
+  flex: 1 1 8rem;
+  font-weight: 600;
+}
+
+.drag-handle {
+  min-width: 2.75rem;
+  cursor: grab;
+  touch-action: none;
+}
+
 /* 768px and up: the table fills the window and the page never scrolls. */
 @media (width >= 768px) {
   .shell.shell-table {
@@ -176,6 +249,12 @@
 
   .table-page {
     height: 100%;
+  }
+
+  .results {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
   }
 
   .table-seats {

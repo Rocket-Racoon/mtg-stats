@@ -116,7 +116,8 @@ def play_steps() -> list[Step]:
 def elimination_steps() -> list[Step]:
     """A game played down to one seat left, then the last seat concedes (a full draw).
 
-    Starting life is 30. Seat 3's second commander deals 6 commander damage to seat 4, seat 2 is
+    Starting life is 30. Seat 3's second commander deals 6 commander damage to seat 4 (who then
+    gets poison, energy, a commander cast, the monarch and the initiative), seat 2 is
     taken out by seat 1's ``life_changed`` (with a source), seat 4 concedes, ``turn_passed`` skips
     the eliminated seats, the host declares seat 3 out with a cause, one seat (1) is left, and
     finally it concedes, which sets ``no_winner``.
@@ -126,6 +127,11 @@ def elimination_steps() -> list[Step]:
         ("game_started", {"first_seat": 1, "started_at": STARTED_AT}),
         ("turn_passed", {}),
         ("commander_damage", {"source_seat": 3, "target_seat": 4, "commander": 1, "amount": 6}),
+        ("poison_changed", {"seat": 4, "delta": 2}),
+        ("counter_changed", {"seat": 4, "counter": "energy", "delta": 3}),
+        ("commander_cast", {"seat": 4, "commander": 0, "delta": 1}),
+        ("monarch_set", {"seat": 4}),
+        ("initiative_set", {"seat": 4}),
         ("life_changed", {"seat": 3, "delta": -12, "source_seat": 1}),
         ("life_changed", {"seat": 2, "delta": -45, "source_seat": 1}),
         ("turn_passed", {}),

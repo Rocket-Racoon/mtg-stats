@@ -56,3 +56,5 @@ Added here as they happen.
 ## Progress
 
 Merged in this run: #561 to #565, #567 to #572 and #574 to #582. On the web you can sign in, use the playgroup home, invite people, add guests, create a game, join it by code (also as a guest), and change life totals on the live table. Still needed to play a game end to end: starting it (S-6.2.6, #583) and the lobby screen with the Start button. Then ending a game, saving results and stats.
+
+**Browser run (2027-01-01):** on a local server with a scratch database, sign in, create a playgroup, create a game, join as a guest (through the API), start and change life all worked, and the change survived a reload. Found: quick taps on the life buttons were lost (fix in #585). On Windows the API needs `uvicorn --reload` (as `pnpm dev:api` passes); without it the database driver cannot run. The Games page has no "New game" action; it lives on the playgroup home.

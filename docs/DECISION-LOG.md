@@ -52,4 +52,4 @@ Added here as they happen.
 
 ## Progress
 
-Merged in this run: #561 to #565, #567 to #572, #574 and #576. On the web you can sign in, use the playgroup home, invite people, add guests and create a game. The API has the game socket (with message types). Still needed for a playable table: S-6.3.3 (in review), S-6.3.5 (sync engine), seating (S-6.2.2), start (S-6.2.6) and the table screens (F-6.4).
+Merged in this run: #561 to #565, #567 to #572 and #574 to #578. On the web you can sign in, use the playgroup home, invite people, add guests and create a game. The API accepts and broadcasts game events, and the web has the sync engine. Still needed for a playable table: seating (S-6.2.2), start (S-6.2.6) and the table screens (F-6.4).

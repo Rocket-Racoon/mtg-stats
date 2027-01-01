@@ -15,6 +15,7 @@ import app.decks.models
 import app.games.models
 import app.identity.models
 import app.playgroups.models
+import app.stats.models
 import app.system.models  # noqa: F401  (registration side effect)
 from app.core.db import Base
 

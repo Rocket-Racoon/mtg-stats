@@ -91,6 +91,15 @@ async def mark_version_used(session: AsyncSession, version_id: UUID) -> None:
     await repository.set_versions_used(session, [version_id])
 
 
+async def deck_ids_for_versions(
+    session: AsyncSession, version_ids: Collection[UUID]
+) -> dict[UUID, UUID]:
+    """The deck of each of these versions, in one query; unknown ids are absent."""
+    if not version_ids:
+        return {}
+    return await repository.deck_ids_of(session, version_ids)
+
+
 async def replace_version_cards(
     session: AsyncSession, *, version_id: UUID, cards: Sequence[CardInput]
 ) -> DeckVersion:
@@ -101,15 +110,6 @@ async def replace_version_cards(
     if await repository.get_version(session, version_id) is None:
         raise NotFoundError("Deck version not found.")
     raise VersionImmutableError(details={"version_id": str(version_id)})
-
-
-async def deck_ids_for_versions(
-    session: AsyncSession, version_ids: Collection[UUID]
-) -> dict[UUID, UUID]:
-    """The deck id of each known version (one query; none for an empty input)."""
-    if not version_ids:
-        return {}
-    return await repository.deck_ids_of_versions(session, version_ids)
 
 
 async def deck_names(session: AsyncSession, deck_ids: Collection[UUID]) -> dict[UUID, str]:

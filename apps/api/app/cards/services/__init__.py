@@ -12,6 +12,7 @@ from app.cards.services.queries import (
     PrintingInfo,
     find_cards_by_names,
     get_card,
+    get_color_identities,
     get_printing,
     list_printings,
 )
@@ -25,6 +26,7 @@ __all__ = [
     "fetch_bulk_index",
     "find_cards_by_names",
     "get_card",
+    "get_color_identities",
     "get_printing",
     "list_printings",
     "open_bulk_file",

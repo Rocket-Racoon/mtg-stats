@@ -1,7 +1,7 @@
 """games history list
 
 Revision ID: dfd125721bf2
-Revises: fde5d2e27c89
+Revises: 286db3be3bd8
 Create Date: 2027-01-01 11:22:40.671479+00:00
 """
 
@@ -14,7 +14,7 @@ from alembic import op
 import app.core.db
 
 revision: str = "dfd125721bf2"
-down_revision: str | None = "fde5d2e27c89"
+down_revision: str | None = "286db3be3bd8"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -104,6 +104,8 @@ class SortKey:
 
     column: InstrumentedAttribute[Any]
     descending: bool = False
+    null_excluded: bool = False
+    """The column is nullable, but the endpoint's ``Select`` filters every NULL out."""
 
     @property
     def attr(self) -> str:
@@ -115,12 +117,14 @@ class SortKey:
 class Sort:
     """A total order for keyset paging. The last key must be the unique ``id``.
 
-    Every key must be a non-nullable ``timestamptz`` (``UtcDateTime``), UUID (``as_uuid=True``),
-    integer or bounded ``String(n)`` column. Rejected at construction: nullable columns, naive
-    ``DateTime``, ``Enum``, ``Uuid(as_uuid=False)`` (Postgres validates those values, so a forged
-    cursor would 500) and ``Text``/``String()`` without a length. String keys must be bounded so
-    the cursor stays under :data:`MAX_CURSOR_LENGTH`: the worst-case encoded cursor of all keys
-    together (a string character costs up to 6 JSON bytes, base64 adds 4/3) must fit.
+    Every key must be a ``timestamptz`` (``UtcDateTime``), UUID (``as_uuid=True``), integer or
+    bounded ``String(n)`` column, and non-nullable unless the key sets ``null_excluded``, which
+    promises that the endpoint's ``Select`` filters every NULL out (this is not checked).
+    Rejected at construction: other nullable columns, naive ``DateTime``, ``Enum``,
+    ``Uuid(as_uuid=False)`` (Postgres validates those values, so a forged cursor would 500) and
+    ``Text``/``String()`` without a length. String keys must be bounded so the cursor stays under
+    :data:`MAX_CURSOR_LENGTH`: the worst-case encoded cursor of all keys together (a string
+    character costs up to 6 JSON bytes, base64 adds 4/3) must fit.
     """
 
     keys: tuple[SortKey, ...]
@@ -130,7 +134,8 @@ class Sort:
             raise ValueError("a Sort needs at least two keys and must end with the id column")
         budget = len(self.ident) + 8  # the sort id string, brackets and commas
         for key in self.keys:
-            if getattr(key.column.expression, "nullable", None) is not False:
+            nullable = getattr(key.column.expression, "nullable", None)
+            if nullable is not False and not key.null_excluded:
                 # NULLs have no total order under keyset comparison (NULL < x is never true).
                 raise ValueError(f"sort key {key.attr!r} must be a non-nullable column")
             budget += _check_key_type(key)

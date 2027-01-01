@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, NotFoundError
 from app.core.jobs import enqueue_after_commit
+from app.decks import services as deck_services
 from app.games import repository
 from app.games.core import GameState, Settings
 from app.games.core.contract import TrustMode
@@ -119,6 +120,8 @@ async def save_results(
     }
     positions = _positions(state)
     rows = {row.seat: row for row in await repository.seats_of(session, [game_id])}
+    version_ids = [v for s in state.seats if (v := _uuid_or_none(s.deck_version_id)) is not None]
+    deck_ids = await deck_services.deck_ids_for_versions(session, version_ids)
     for seat in state.seats:
         row = rows.get(seat.seat)
         if row is None:
@@ -131,6 +134,7 @@ async def save_results(
         row.eliminated_by_seat = seat.eliminated_by
         row.eliminated_round = seat.eliminated_round
         row.deck_version_id = _uuid_or_none(seat.deck_version_id)
+        row.deck_id = None if row.deck_version_id is None else deck_ids.get(row.deck_version_id)
         row.commanders = [c.model_dump(mode="json") for c in seat.commanders]
     game.ended_at = datetime.fromisoformat(event.ts)
     game.round_count = state.round

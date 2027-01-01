@@ -110,3 +110,10 @@ async def replace_version_cards(
     if await repository.get_version(session, version_id) is None:
         raise NotFoundError("Deck version not found.")
     raise VersionImmutableError(details={"version_id": str(version_id)})
+
+
+async def deck_names(session: AsyncSession, deck_ids: Collection[UUID]) -> dict[UUID, str]:
+    """The name of each known deck, archived ones included (one query; none for empty input)."""
+    if not deck_ids:
+        return {}
+    return await repository.deck_names(session, deck_ids)

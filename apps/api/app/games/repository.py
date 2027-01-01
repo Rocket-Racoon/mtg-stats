@@ -16,6 +16,7 @@ pending), so neither can write its audit row today.
 module issues UPDATE or DELETE against ``game_events``. The rest of this module touches the
 ``games`` table (:func:`lock_game`, :func:`get_game`, :func:`add_game`, :func:`save_snapshot`,
 :func:`sync_state_columns`, :func:`find_open_by_code`, :func:`finished_games`,
+:func:`history_games`,
 :func:`finished_game_ids`) and
 ``game_seats`` (:func:`add_seat`, :func:`remove_seat`, :func:`seats_of`).
 
@@ -36,8 +37,9 @@ from datetime import datetime
 from typing import Any, NoReturn
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import Select, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 
 from app.core.ids import uuid7
 from app.games.models import OPEN_STATUSES, Game, GameEvent, GameSeat
@@ -95,6 +97,52 @@ async def finished_games(
     if ended_before is not None:
         statement = statement.where(Game.ended_at < ended_before)
     return list((await session.execute(statement)).scalars())
+
+
+def history_games(
+    playgroup_id: UUID,
+    *,
+    player_id: UUID | None = None,
+    deck_id: UUID | None = None,
+    commander: str | None = None,
+    ended_from: datetime | None = None,
+    ended_before: datetime | None = None,
+) -> Select[Game]:
+    """A select of the playgroup's ``finished`` games with their seats loaded (S-7.3.1).
+
+    Each seat filter is independent: a game matches when some seat satisfies it. Ordering and
+    paging are applied by the caller; every selected row has a non-null ``ended_at``.
+    """
+    statement = (
+        select(Game)
+        .options(joinedload(Game.seats))
+        .where(
+            Game.playgroup_id == playgroup_id,
+            Game.status == "finished",
+            Game.ended_at.is_not(None),
+        )
+    )
+    if player_id is not None:
+        statement = statement.where(
+            Game.id.in_(select(GameSeat.game_id).where(GameSeat.player_id == player_id))
+        )
+    if deck_id is not None:
+        statement = statement.where(
+            Game.id.in_(select(GameSeat.game_id).where(GameSeat.deck_id == deck_id))
+        )
+    if commander is not None:
+        statement = statement.where(
+            Game.id.in_(
+                select(GameSeat.game_id).where(
+                    GameSeat.commanders.contains([{"card_id": commander}])
+                )
+            )
+        )
+    if ended_from is not None:
+        statement = statement.where(Game.ended_at >= ended_from)
+    if ended_before is not None:
+        statement = statement.where(Game.ended_at < ended_before)
+    return statement
 
 
 async def finished_game_ids(session: AsyncSession, *, after: UUID | None, limit: int) -> list[UUID]:

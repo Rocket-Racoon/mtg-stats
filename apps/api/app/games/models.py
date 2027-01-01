@@ -31,7 +31,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base, IdMixin, TimestampMixin, UtcDateTime
 
@@ -77,6 +77,14 @@ class Game(IdMixin, TimestampMixin, Base):
             unique=True,
             postgresql_where=text(f"short_code <> '' AND status IN ({_OPEN_LIST})"),
         ),
+        # The keyset order of the history list (S-7.3.1), newest first.
+        Index(
+            "ix_games_history",
+            "playgroup_id",
+            "ended_at",
+            "id",
+            postgresql_where=text("status = 'finished'"),
+        ),
     )
 
     # The reference is downward (games sits above playgroups, architecture 4.2). It has no
@@ -106,6 +114,11 @@ class Game(IdMixin, TimestampMixin, Base):
     win_condition: Mapped[str] = mapped_column(String(20), default="", server_default="")
     win_condition_note: Mapped[str] = mapped_column(Text, default="", server_default="")
 
+    # Read-only: seats are written through their own rows. ``raise`` forces eager loading.
+    seats: Mapped[list["GameSeat"]] = relationship(
+        order_by="GameSeat.seat", lazy="raise", viewonly=True
+    )
+
 
 class GameSeat(IdMixin, Base):
     """A taken seat of a game. ``player_id`` is null for a seat with a name only (S-6.8.4)."""
@@ -116,6 +129,7 @@ class GameSeat(IdMixin, Base):
         UniqueConstraint("game_id", "player_id"),
         CheckConstraint("seat BETWEEN 1 AND 8", name="seat_range"),
         Index("ix_game_seats_player_id", "player_id"),
+        Index("ix_game_seats_deck_id", "deck_id"),
     )
 
     game_id: Mapped[UUID] = mapped_column(ForeignKey("games.id"))
@@ -134,6 +148,9 @@ class GameSeat(IdMixin, Base):
     eliminated_round: Mapped[int | None] = mapped_column(Integer, default=None)
     # No foreign key: it is the id the log carries, which the reducer does not check.
     deck_version_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), default=None)
+    # The deck of that version, resolved when the results are saved, so that a history filter on
+    # a deck needs no query on the ``decks`` tables. Null when the version is unknown.
+    deck_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), default=None)
     commanders: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb")
     )

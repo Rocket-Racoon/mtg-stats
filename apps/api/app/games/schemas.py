@@ -4,11 +4,13 @@ The contract models (state, event envelope) live in ``app.games.core.contract`` 
 reducer depends on them. The socket messages are in ``app.games.socket_schemas``.
 """
 
+from datetime import date as date_type
 from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.paging import Page
 from app.games.core.contract import SETTING_RANGES, EliminationReason, TrustMode, WinCondition
 from app.games.services import GameStatus, SeatResult
 
@@ -183,3 +185,71 @@ class GameResultOut(BaseModel):
     poison_threshold: int
     trust_mode: TrustMode
     seats: list[SeatResultOut]
+
+
+class GameHistoryPlayer(BaseModel):
+    """Who sat in a seat. ``player_id`` is null for a seat with a name only."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    player_id: UUID | None
+    display_name: str
+    is_guest: bool
+    is_former_member: bool
+
+
+class GameHistoryDeck(BaseModel):
+    """The deck version a seat played."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    deck_id: UUID
+    version_id: UUID
+    name: str
+
+
+class GameHistoryCommander(BaseModel):
+    """A commander as it was played."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    card_id: str | None
+    name: str
+
+
+class GameHistorySeat(BaseModel):
+    """One seat of a past game."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    seat: int
+    player: GameHistoryPlayer
+    deck: GameHistoryDeck | None
+    commanders: list[GameHistoryCommander]
+    placement: int = Field(description="Competition ranking (1, 2, 3, 3).")
+    result: SeatResult
+
+
+class GameHistoryItem(BaseModel):
+    """One finished game of the history list."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    game_id: UUID
+    ended_at: datetime
+    date: date_type = Field(description="The day the game ended, in the `tz` time zone.")
+    duration_seconds: int
+    rounds: int
+    pod_size: int
+    no_winner: bool
+    win_condition: str = Field(description="Empty when there is none.")
+    win_condition_note: str | None = Field(description="Null when `no_winner` is true.")
+    starting_life: int
+    commander_damage_threshold: int
+    poison_threshold: int
+    amended: bool
+    seats: list[GameHistorySeat]
+
+
+class GameHistoryPage(Page[GameHistoryItem]):
+    """One page of the history list, newest first."""

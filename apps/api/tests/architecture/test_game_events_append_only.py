@@ -37,6 +37,7 @@ GAME_TABLE_FUNCTIONS = {
     "add_seat",
     "find_open_by_code",
     "finished_games",
+    "history_games",
     "finished_game_ids",
     "seats_of",
     "remove_seat",

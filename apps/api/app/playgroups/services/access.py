@@ -8,6 +8,7 @@ member without enough role gets 403 ``forbidden``. The site-admin role grants no
 ``games``) already depend on ``playgroups.services``, so they use them without importing models.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated
@@ -94,6 +95,27 @@ async def get_membership(
             updated_at=row.playgroup.updated_at,
         ),
     )
+
+
+@dataclass(frozen=True)
+class MembershipStanding:
+    """Who, of a set of players, is an active or a former member of one playgroup."""
+
+    active: frozenset[UUID]
+    former: frozenset[UUID]
+
+
+async def membership_standing(
+    session: AsyncSession, *, playgroup_id: UUID, player_ids: Collection[UUID]
+) -> MembershipStanding:
+    """The players' standing in the playgroup, in one query.
+
+    A player who left and rejoined is active. A player who was never a member (a guest, or a
+    signed-in non-member) is in neither set.
+    """
+    rows = await repository.memberships_of_players(session, playgroup_id, player_ids)
+    active = frozenset(player_id for player_id, is_active in rows if is_active)
+    return MembershipStanding(active, frozenset(p for p, _ in rows) - active)
 
 
 async def require_member(

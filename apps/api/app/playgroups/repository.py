@@ -1,5 +1,6 @@
 """Queries on the ``playgroups`` domain's own tables."""
 
+from collections.abc import Collection
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, or_, select
@@ -202,3 +203,15 @@ async def common_playgroups(
         .order_by(Playgroup.name, Playgroup.id)
     )
     return list(result.scalars())
+
+
+async def memberships_of_players(
+    session: AsyncSession, playgroup_id: UUID, player_ids: Collection[UUID]
+) -> list[tuple[UUID, bool]]:
+    """``(player_id, is_active)`` of every membership row, past ones included, in one query."""
+    result = await session.execute(
+        select(Membership.player_id, Membership.left_at.is_(None)).where(
+            Membership.playgroup_id == playgroup_id, Membership.player_id.in_(set(player_ids))
+        )
+    )
+    return [(row[0], row[1]) for row in result.all()]

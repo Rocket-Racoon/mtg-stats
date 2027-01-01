@@ -52,6 +52,8 @@ class GameActor:
     user_id: UUID | None
     game_id: UUID
     token_id: str
+    expires_at: datetime
+    """When the token itself expires (a guest token can stop earlier, see the deadline)."""
 
 
 async def issue_guest_token(
@@ -101,13 +103,11 @@ async def guest_access_deadline(
     return closed_at + timedelta(hours=settings.guest_token_grace_hours)
 
 
-async def get_game_actor(
-    game_id: UUID, token: Annotated[str, Depends(bearer_token)], session: SessionDep
-) -> GameActor:
-    """FastAPI dependency for game player actions: a user token or a guest token for this game.
+async def authenticate_game_token(session: AsyncSession, game_id: UUID, token: str) -> GameActor:
+    """Who a user token or a guest token for ``game_id`` belongs to.
 
-    The route needs a ``game_id`` path parameter. A guest token for another game is a 403; an
-    expired one, or one for a game closed more than 24 hours ago, is a 401.
+    It only authenticates: it does not check that a user takes part in the game, or (for a user)
+    that the game exists.
 
     Raises:
         InvalidTokenError: the token is invalid or expired, or the game's guest window has closed.
@@ -125,6 +125,7 @@ async def get_game_actor(
             user_id=user.sub,
             game_id=game_id,
             token_id=user.jti,
+            expires_at=user.exp,
         )
     claims = decode_guest_token(token)
     if claims.game_id != game_id:
@@ -141,7 +142,23 @@ async def get_game_actor(
         user_id=None,
         game_id=game_id,
         token_id=claims.jti,
+        expires_at=claims.exp,
     )
+
+
+async def get_game_actor(
+    game_id: UUID, token: Annotated[str, Depends(bearer_token)], session: SessionDep
+) -> GameActor:
+    """FastAPI dependency for game player actions, see :func:`authenticate_game_token`.
+
+    The route needs a ``game_id`` path parameter. A guest token for another game is a 403; an
+    expired one, or one for a game closed more than 24 hours ago, is a 401.
+
+    Raises:
+        InvalidTokenError: the token is invalid or expired, or the game's guest window has closed.
+        PermissionDeniedError: a guest token issued for a different game.
+    """
+    return await authenticate_game_token(session, game_id, token)
 
 
 GameActorDep = Annotated[GameActor, Depends(get_game_actor)]

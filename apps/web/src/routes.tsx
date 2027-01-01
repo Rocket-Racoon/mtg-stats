@@ -10,6 +10,7 @@ import { PlaceholderPage } from './pages/Placeholder';
 import { InvitePage } from './pages/auth/InvitePage';
 import { SignInPage } from './pages/auth/SignInPage';
 import { AccountPage } from './pages/AccountPage';
+import { GameLobbyPage } from './pages/GameLobbyPage';
 import { JoinWithInvitePage } from './pages/JoinWithInvitePage';
 import { PlaygroupHomePage } from './pages/PlaygroupHomePage';
 import { PlaygroupsPage } from './pages/PlaygroupsPage';
@@ -56,6 +57,7 @@ export const routes: RouteObject[] = [
               // "I have an invite" (S-2.4.5); a static segment, so it wins over :playgroupId.
               { path: 'playgroups/join', element: <JoinWithInvitePage /> },
               { path: 'playgroups/:playgroupId', element: <PlaygroupHomePage /> },
+              { path: 'playgroups/:playgroupId/games/:gameId', element: <GameLobbyPage /> },
               { path: 'games', element: <PlaceholderPage title="Games" /> },
               { path: 'decks', element: <PlaceholderPage title="Decks" /> },
               { path: 'stats', element: <PlaceholderPage title="Stats" /> },

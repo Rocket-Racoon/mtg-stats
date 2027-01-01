@@ -31,6 +31,8 @@ interface ConfirmDialogProps {
    * back to the element focused at mount.
    */
   returnFocusRef?: RefObject<HTMLElement | null>;
+  /** Focused on open instead of Cancel (a dialog with a form field). */
+  initialFocusRef?: RefObject<HTMLElement | null>;
 }
 
 /**
@@ -51,6 +53,7 @@ export function ConfirmDialog({
   error = null,
   extraActions = null,
   returnFocusRef,
+  initialFocusRef,
 }: ConfirmDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
@@ -58,6 +61,7 @@ export function ConfirmDialog({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
   const onCancelRef = useRef(onCancel);
+  const initialFocusRefRef = useRef(initialFocusRef);
   const returnFocusRefRef = useRef(returnFocusRef);
   useEffect(() => {
     onCancelRef.current = onCancel;
@@ -69,7 +73,7 @@ export function ConfirmDialog({
     if (!dialog) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!dialog.open) dialog.showModal();
-    cancelRef.current?.focus();
+    (initialFocusRefRef.current?.current ?? cancelRef.current)?.focus();
     const onNativeCancel = (event: Event) => {
       // Keep the dialog open: the owner decides (it unmounts us, or aborts and stays).
       event.preventDefault();

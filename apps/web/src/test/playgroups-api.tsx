@@ -97,6 +97,15 @@ export function stubWorld(world: World): Call[] {
       if (/^\/api\/v1\/playgroups\/[^/]+\/invites$/.test(call.path) && call.method === 'GET') {
         return json({ items: [], next_cursor: null });
       }
+      if (call.path === '/api/v1/auth/me') {
+        return json({
+          id: 'user-me',
+          username: 'me',
+          display_name: 'Me',
+          is_site_admin: false,
+          player_id: 'me',
+        });
+      }
       if (call.path === '/api/v1/auth/refresh') return failure(401, 'invalid_refresh');
       return failure(404, 'not_found');
     }),

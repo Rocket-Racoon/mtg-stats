@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '../client-context';
+import { ApiError } from '../errors';
 import type { components } from '../generated/schema';
 import { cursorPageOptions } from '../pagination';
 import { playgroupScopedKey, queryKey } from '../query-keys';
@@ -15,6 +16,7 @@ export type PlaygroupRole = Playgroup['role'];
 export type PlaygroupPlayer = components['schemas']['PlaygroupPlayerOut'];
 export type PlaygroupPlayerPage = components['schemas']['PlaygroupPlayerPageOut'];
 export type InviteJoinResult = components['schemas']['InviteJoinOut'];
+export type Guest = components['schemas']['GuestOut'];
 
 /** The API's largest page: fewer round trips for a roster that is read whole. */
 const ROSTER_PAGE_SIZE = 200;
@@ -102,6 +104,57 @@ export function usePlaygroupPlayers(playgroupId: string) {
         }),
     }),
   );
+}
+
+/**
+ * `POST /api/v1/playgroups/{id}/guests` (S-2.3.1): any member adds a guest (201) and the roster is
+ * refetched. A name already used in the playgroup is a 409 `player_name_taken`. Errors are shown
+ * inline, so the global toast is off.
+ */
+export function useAddGuest(playgroupId: string) {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { errorToast: false },
+    mutationFn: (displayName: string): Promise<Guest> =>
+      client.POST('/api/v1/playgroups/{playgroup_id}/guests', {
+        params: { path: { playgroup_id: playgroupId } },
+        body: { display_name: displayName },
+      }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: playgroupKeys.players(playgroupId) }),
+  });
+}
+
+/**
+ * `PATCH /api/v1/playgroups/{id}/guests/{player_id}` (S-2.3.1): the guest's creator, the owner or
+ * an admin (anyone else: 403 `forbidden`). The roster is refetched even after a failure (the
+ * guest may be gone), and a 403 also refetches the caller's role. Errors are shown inline.
+ */
+export function useRenameGuest(playgroupId: string) {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { errorToast: false },
+    mutationFn: ({
+      playerId,
+      displayName,
+    }: {
+      playerId: string;
+      displayName: string;
+    }): Promise<Guest> =>
+      client.PATCH('/api/v1/playgroups/{playgroup_id}/guests/{player_id}', {
+        params: { path: { playgroup_id: playgroupId, player_id: playerId } },
+        body: { display_name: displayName },
+      }),
+    onSettled: (_data, error) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: playgroupKeys.players(playgroupId) }),
+        error instanceof ApiError && error.code === 'forbidden'
+          ? queryClient.invalidateQueries({ queryKey: playgroupKeys.detail(playgroupId) })
+          : null,
+      ]),
+  });
 }
 
 /**

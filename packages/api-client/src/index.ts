@@ -43,12 +43,14 @@ export {
   authKeys,
   useChangePassword,
   useInvitePreview,
+  useMe,
   useRegister,
   useSignIn,
 } from './hooks/auth';
-export type { InvitePreview, TokenResponse } from './hooks/auth';
+export type { InvitePreview, Me, TokenResponse } from './hooks/auth';
 export {
   playgroupKeys,
+  useAddGuest,
   useCreatePlaygroup,
   useCreatePlaygroupInvite,
   useDeadInviteMembership,
@@ -57,9 +59,11 @@ export {
   usePlaygroupInvites,
   usePlaygroupPlayers,
   usePlaygroups,
+  useRenameGuest,
   useRevokePlaygroupInvite,
 } from './hooks/playgroups';
 export type {
+  Guest,
   Invite,
   InviteCreated,
   InviteJoinResult,
@@ -70,3 +74,5 @@ export type {
   PlaygroupPlayerPage,
   PlaygroupRole,
 } from './hooks/playgroups';
+export { gameKeys, useCreateGame, useCreatedGame } from './hooks/games';
+export type { Game, GameSeat, TrustMode } from './hooks/games';

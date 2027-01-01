@@ -1,7 +1,7 @@
 """API shapes of the ``games`` domain.
 
 The contract models (state, event envelope) live in ``app.games.core.contract`` because the pure
-reducer depends on them.
+reducer depends on them. The socket messages are in ``app.games.socket_schemas``.
 """
 
 from datetime import datetime

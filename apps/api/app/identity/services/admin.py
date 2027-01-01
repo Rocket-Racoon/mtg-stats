@@ -38,6 +38,7 @@ class MeInfo:
     username: str
     display_name: str
     is_site_admin: bool
+    player_id: UUID | None
 
 
 async def is_site_admin(session: AsyncSession, user_id: UUID) -> bool:
@@ -89,4 +90,5 @@ async def get_me(session: AsyncSession, user_id: UUID) -> MeInfo | None:
         username=user.username,
         display_name=player.display_name if player is not None else "",
         is_site_admin=user.is_site_admin,
+        player_id=player.id if player is not None else None,
     )

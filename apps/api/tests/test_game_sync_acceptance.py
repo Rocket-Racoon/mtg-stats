@@ -9,6 +9,7 @@ from fastapi import FastAPI
 
 from app.core import websocket as rooms
 from app.core.db import AppSession
+from app.core.websocket import SocketTiming
 from app.games.services import ReplayOk, initial_state, read_events_since, replay, room
 from tests.test_game_room_acceptance import (
     Table,
@@ -116,6 +117,31 @@ async def test_an_event_published_during_the_replay_arrives_after_it(
         monkeypatch.setattr(room, "read_events_since", publish_while_reading)
         await socket.send({"type": "sync", "since": 0})
         received = [await socket.receive() for _ in range(4)]
+    assert [m["event"]["seq"] for m in received] == [1, 2, 3, 99]
+
+
+async def test_a_replay_longer_than_the_send_timeout_loses_no_broadcast(
+    db_session: AppSession, api_app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    table = await make_table(db_session)
+    real = room.read_events_since
+    live = {"type": "event", "event": {"seq": 99}}
+
+    async def slow_read(*args: Any) -> Any:
+        events = await real(*args)
+        rooms.hub.publish(f"game:{table.game_id}", live)
+        await asyncio.sleep(0.5)
+        return events
+
+    timing = SocketTiming(ping_interval=60, heartbeat_timeout=0.3)
+    async with connect(serve(api_app, db_session, timing), table.path) as socket:
+        await join(socket, user_token(table.member_user))
+        monkeypatch.setattr(room, "read_events_since", slow_read)
+        monkeypatch.setattr(rooms, "SEND_TIMEOUT_SECONDS", 0.1)
+        await socket.send({"type": "sync", "since": 0})
+        received = [await socket.receive() for _ in range(4)]
+        # Nor is the client taken for silent because nothing was read meanwhile.
+        await assert_nothing_more(socket)
     assert [m["event"]["seq"] for m in received] == [1, 2, 3, 99]
 
 

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppProviders } from '../providers/AppProviders';
 import { routes } from '../routes';
 import { useSessionStore } from '../session/store';
 import { OpenInAppButton, LINK_KINDS } from './OpenInAppButton';
@@ -97,7 +98,9 @@ describe('public pages (S-1.6.7 AC2, AC3)', () => {
   it('shows /join/abc to a signed-out visitor on Android with an mtgstats://join/abc link', () => {
     vi.stubGlobal('navigator', ANDROID_PHONE);
     render(
-      <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/join/abc'] })} />,
+      <AppProviders>
+        <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/join/abc'] })} />
+      </AppProviders>,
     );
     expect(screen.getByRole('heading', { level: 2, name: 'Join' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open in app' })).toHaveAttribute(
@@ -109,7 +112,9 @@ describe('public pages (S-1.6.7 AC2, AC3)', () => {
   it('shows the page without the link on a desktop browser', () => {
     vi.stubGlobal('navigator', DESKTOP);
     render(
-      <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/reset/tok'] })} />,
+      <AppProviders>
+        <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/reset/tok'] })} />
+      </AppProviders>,
     );
     expect(screen.getByRole('heading', { level: 2, name: 'Reset password' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Open in app' })).not.toBeInTheDocument();

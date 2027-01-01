@@ -7,6 +7,8 @@ export type Game = components['schemas']['GameOut'];
 export type GameSeat = components['schemas']['GameSeatOut'];
 export type TrustMode = Game['trust_mode'];
 type GameCreate = components['schemas']['GameCreate'];
+type GameJoin = components['schemas']['GameJoin'];
+export type JoinedGame = components['schemas']['GameJoinOut'];
 
 export const gameKeys = {
   /** `['games', 'detail', {gameId, playgroupId}]`: one game. */
@@ -45,4 +47,18 @@ export function useCreateGame(playgroupId: string) {
 export function useCreatedGame(playgroupId: string, gameId: string): Game | undefined {
   return useQuery<Game>({ queryKey: gameKeys.detail(playgroupId, gameId), queryFn: skipToken })
     .data;
+}
+
+/**
+ * `POST /api/v1/games/join` (S-6.2.2). A signed-in user is seated under their own account; without
+ * a session, `display_name` creates a guest and the result carries its game-scoped `guest_token`.
+ * Errors are shown inline, so the global toast is off.
+ */
+export function useJoinGame() {
+  const client = useApiClient();
+  return useMutation({
+    meta: { errorToast: false },
+    mutationFn: (body: GameJoin): Promise<JoinedGame> =>
+      client.POST('/api/v1/games/join', { body }),
+  });
 }

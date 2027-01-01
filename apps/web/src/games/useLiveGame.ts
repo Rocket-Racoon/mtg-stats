@@ -48,8 +48,11 @@ async function getToken({ refresh }: { refresh: boolean }): Promise<string | nul
 /**
  * The live state of one game over its socket (S-6.3.5). The server-confirmed and optimistic
  * states come from the game-core sync engine, not from TanStack Query.
+ *
+ * A guest passes the game-scoped `guestToken` of their seat (S-6.2.2). It cannot be refreshed, so
+ * once the server refuses it the connection closes with 4401.
  */
-export function useLiveGame(gameId: string): LiveGame {
+export function useLiveGame(gameId: string, guestToken?: string): LiveGame {
   const [store] = useState(() => createStore<LiveGameData>()(() => INITIAL));
   const engineRef = useRef<SyncEngine | null>(null);
 
@@ -57,7 +60,9 @@ export function useLiveGame(gameId: string): LiveGame {
     const engine = createSyncEngine({
       gameId,
       transport: browserTransport(gameSocketUrl(env.apiBaseUrl, gameId)),
-      getToken,
+      getToken: guestToken
+        ? ({ refresh }) => Promise.resolve(refresh ? null : guestToken)
+        : getToken,
       createEventId,
       setTimer: (callback, ms) => {
         const id = window.setTimeout(callback, ms);
@@ -76,7 +81,7 @@ export function useLiveGame(gameId: string): LiveGame {
       engine.stop();
       engineRef.current = null;
     };
-  }, [gameId, store]);
+  }, [gameId, guestToken, store]);
 
   const data = useStore(store);
   const submit = useCallback(

@@ -108,6 +108,8 @@ export interface AckMessage {
   type: 'ack';
   event_id: string;
   seq: number;
+  /** Only in the ack of an `event_reverted`: the seqs the revert made invalid (S-6.6.1). */
+  voided?: number[];
 }
 
 /** Served from S-6.3.3. Nothing was stored. */

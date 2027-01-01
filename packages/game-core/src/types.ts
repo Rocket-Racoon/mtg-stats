@@ -155,6 +155,15 @@ export interface GameState {
 }
 
 // ---------------------------------------------------------------------------
+// Undo windows (S-6.6.2, decision D2). Mirrors `app/games/core/contract.py`.
+// ---------------------------------------------------------------------------
+
+/** A player may revert one of their own this-many most recent events. */
+export const UNDO_WINDOW_OWN = 10;
+/** The host may also revert one of the game's this-many most recent events. */
+export const UNDO_WINDOW_GAME = 10;
+
+// ---------------------------------------------------------------------------
 // Envelope
 // ---------------------------------------------------------------------------
 

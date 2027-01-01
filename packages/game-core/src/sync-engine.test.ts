@@ -750,3 +750,42 @@ describe('reconnect and replay (S-6.3.6)', () => {
     expect(a.snapshot.status).toBe('offline');
   });
 });
+
+describe('history (S-6.6.3)', () => {
+  const seqs = (a: ReturnType<typeof client>) => a.snapshot.history.map((e) => e.seq);
+  const syncs = (a: ReturnType<typeof client>) => a.socket.sent.filter((m) => m.type === 'sync');
+
+  it('reads the events from before joining, once, and keeps them current', async () => {
+    const server = new FakeServer();
+    const a = client(server);
+    await a.join();
+    expect(seqs(a)).toEqual([]);
+
+    a.engine.loadHistory();
+    a.socket.deliver();
+    remote(server, -1);
+    a.socket.deliver();
+
+    expect(seqs(a)).toEqual([1, 2, 3, 4]);
+    expect(syncs(a)).toEqual([{ type: 'sync', since: 0 }]);
+  });
+
+  it('reverts an event older than the welcome without reconnecting', async () => {
+    const server = new FakeServer();
+    const b = client(server);
+    await b.join();
+    remote(server, -5);
+    b.socket.deliver();
+    const a = client(server);
+    await a.join();
+    a.engine.loadHistory();
+    a.socket.deliver();
+
+    a.engine.submit({ type: 'event_reverted', payload: { target_seq: 4 } });
+    expect(lifeOf(a.snapshot.state, 2)).toBe(40);
+    a.socket.deliver();
+
+    expect(a.snapshot.confirmed!.reverted).toEqual([4]);
+    expect(a.sockets).toHaveLength(1);
+  });
+});

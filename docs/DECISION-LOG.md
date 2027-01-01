@@ -53,6 +53,7 @@ Added here as they happen.
 | R30 | 2027-01-01 | Defer the live read-only copy of the host's unsaved result edits (S-6.7.3 criterion 1); others see the server's proposal, then the saved result. | No event or message carries a draft; adding one is a protocol change. The criterion stays open on #260. |
 | R31 | 2027-01-01 | Pull the game history list (S-7.3.1 and the web part of S-7.3.2, phase 2) forward, leaving the amended flag and replay unmet. | R1 asks for history in the working app; their dependencies (S-6.7.6, S-7.3.3) are not needed to list games. |
 | R32 | 2027-01-01 | Merge the stats facts without the amendment refresh (S-7.1.1); S-6.7.6 must enqueue it and test it. | There is no amendment service yet. #272 stays open. |
+| R33 | 2027-01-01 | The history endpoint takes an optional `tz` parameter (default UTC) for dates and date filters (S-7.3.1). | No time zone is stored until S-2.4.7, which should then become the default. |
 
 ## Mistakes
 

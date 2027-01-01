@@ -78,12 +78,16 @@ export {
   gameKeys,
   useCreateGame,
   useCreatedGame,
+  useGameHistory,
   useGameResult,
   useGameSummary,
   useJoinGame,
 } from './hooks/games';
 export type {
   Game,
+  GameHistoryFilters,
+  GameHistoryItem,
+  GameHistoryPage,
   GameReader,
   GameResult,
   GameSeat,

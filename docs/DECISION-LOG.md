@@ -39,3 +39,7 @@ Added here as they happen.
 | R16 | 2027-01-01 | `GET /auth/me` also returns the caller's `player_id` (S-2.3.1). | Without it the web app cannot tell a guest's creator apart, so the rename rule could not be met. |
 | R17 | 2027-01-01 | The game socket is `/ws/games/{id}`, outside `/api/v1` (S-6.3.2 versus S-1.4.1). | The story, plan and architecture all name `/ws`. The route test exempts websocket routes under `/ws/`. |
 | R18 | 2027-01-01 | A playgroup member without a seat cannot connect to a game socket yet. | Spectating and its 20-person cap belong to S-6.8.1. |
+
+## Progress
+
+Merged in this run: #561 to #565 and #567 to #570. Working on web today: sign in, playgroup home, invites, guests, and creating a game. The live game table does not exist yet: it needs S-6.3.3, the client sync engine (S-6.3.5) and the table screens (F-6.4).

@@ -1,7 +1,7 @@
 """card_sync_runs
 
 Revision ID: 877bfdae3982
-Revises: 5a1c3e7d9b42
+Revises: a6cc5c5856cb
 Create Date: 2026-11-22 00:04:53.475259+00:00
 """
 
@@ -15,7 +15,7 @@ from sqlalchemy.dialects import postgresql
 import app.core.db
 
 revision: str = "877bfdae3982"
-down_revision: str | None = "5a1c3e7d9b42"
+down_revision: str | None = "a6cc5c5856cb"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

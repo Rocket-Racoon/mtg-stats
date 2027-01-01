@@ -60,6 +60,10 @@ class Target:
             postgresql_on_commit="DROP",
         )
 
+    def required(self) -> tuple[str, ...]:
+        """The synced columns that may not be null."""
+        return tuple(name for name in self.columns if not self.table.c[name].nullable)
+
     def string_limits(self) -> dict[str, int]:
         """``column -> maximum length`` of the bounded string columns."""
         limits: dict[str, int] = {}

@@ -120,3 +120,13 @@ async def game_changer_oracle_ids(session: AsyncSession) -> set[UUID]:
     """Oracle ids of the cards flagged as Game Changers."""
     stmt = select(Card.oracle_id).where(Card.game_changer)
     return set((await session.execute(stmt)).scalars())
+
+
+async def runs_with_flag(session: AsyncSession, flag: str) -> list[CardSyncRun]:
+    """Successful runs whose ``counts`` has ``flag`` set to true, oldest first."""
+    stmt = (
+        select(CardSyncRun)
+        .where(CardSyncRun.status == "success", CardSyncRun.counts[flag].as_boolean())
+        .order_by(CardSyncRun.started_at, CardSyncRun.id)
+    )
+    return list((await session.execute(stmt)).scalars())

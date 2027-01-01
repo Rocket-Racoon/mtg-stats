@@ -12,7 +12,7 @@ Either may be gzipped (checked by the gzip magic bytes, because a body served wi
 import gzip
 import json
 import zlib
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from decimal import Decimal
 from pathlib import Path
 from typing import IO, Any, NoReturn, cast
@@ -63,7 +63,7 @@ def _objects(stream: IO[bytes]) -> Iterator[Any]:
             yield json.loads(line, parse_float=Decimal, parse_constant=_reject_constant)
 
 
-def iter_bulk_objects(path: Path) -> Iterator[dict[str, Any]]:
+def iter_bulk_objects(path: Path) -> Generator[dict[str, Any]]:
     """Yield the objects of a bulk file one at a time, in file order.
 
     Raises:

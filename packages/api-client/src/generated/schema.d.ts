@@ -233,6 +233,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/games/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The playgroup's past games, newest first
+         * @description Finished games only; abandoned and running games never appear. Active members only.
+         *
+         *     The filters are combined, and each of `player_id`, `deck_id` and `commander` matches a game
+         *     in which any seat satisfies it. `date_from` and `date_to` are both inclusive.
+         *
+         *     Errors: 403 `forbidden` (not an active member, or no such playgroup); 422 `invalid_cursor`
+         *     or `validation_error`.
+         */
+        get: operations["games_game_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/games/join": {
         parameters: {
             query?: never;
@@ -841,6 +867,133 @@ export interface components {
              * @enum {string}
              */
             trust_mode: "casual" | "strict";
+        };
+        /**
+         * GameHistoryCommander
+         * @description A commander as it was played.
+         */
+        GameHistoryCommander: {
+            /** Card Id */
+            card_id: string | null;
+            /** Name */
+            name: string;
+        };
+        /**
+         * GameHistoryDeck
+         * @description The deck version a seat played.
+         */
+        GameHistoryDeck: {
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
+         * GameHistoryItem
+         * @description One finished game of the history list.
+         */
+        GameHistoryItem: {
+            /** Amended */
+            amended: boolean;
+            /** Commander Damage Threshold */
+            commander_damage_threshold: number;
+            /**
+             * Date
+             * Format: date
+             * @description The day the game ended, in the `tz` time zone.
+             */
+            date: string;
+            /** Duration Seconds */
+            duration_seconds: number;
+            /**
+             * Ended At
+             * Format: date-time
+             */
+            ended_at: string;
+            /**
+             * Game Id
+             * Format: uuid
+             */
+            game_id: string;
+            /** No Winner */
+            no_winner: boolean;
+            /** Pod Size */
+            pod_size: number;
+            /** Poison Threshold */
+            poison_threshold: number;
+            /** Rounds */
+            rounds: number;
+            /** Seats */
+            seats: components["schemas"]["GameHistorySeat"][];
+            /** Starting Life */
+            starting_life: number;
+            /**
+             * Win Condition
+             * @description Empty when there is none.
+             */
+            win_condition: string;
+            /**
+             * Win Condition Note
+             * @description Null when `no_winner` is true.
+             */
+            win_condition_note: string | null;
+        };
+        /**
+         * GameHistoryPage
+         * @description One page of the history list, newest first.
+         */
+        GameHistoryPage: {
+            /** Items */
+            items: components["schemas"]["GameHistoryItem"][];
+            /**
+             * Next Cursor
+             * @description Opaque cursor for the next page, or null on the last page.
+             */
+            next_cursor: string | null;
+        };
+        /**
+         * GameHistoryPlayer
+         * @description Who sat in a seat. ``player_id`` is null for a seat with a name only.
+         */
+        GameHistoryPlayer: {
+            /** Display Name */
+            display_name: string;
+            /** Is Former Member */
+            is_former_member: boolean;
+            /** Is Guest */
+            is_guest: boolean;
+            /** Player Id */
+            player_id: string | null;
+        };
+        /**
+         * GameHistorySeat
+         * @description One seat of a past game.
+         */
+        GameHistorySeat: {
+            /** Commanders */
+            commanders: components["schemas"]["GameHistoryCommander"][];
+            deck: components["schemas"]["GameHistoryDeck"] | null;
+            /**
+             * Placement
+             * @description Competition ranking (1, 2, 3, 3).
+             */
+            placement: number;
+            player: components["schemas"]["GameHistoryPlayer"];
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "win" | "loss" | "draw";
+            /** Seat */
+            seat: number;
         };
         /**
          * GameJoin
@@ -2669,6 +2822,120 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GameSummaryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    games_game_history: {
+        parameters: {
+            query: {
+                /** @description A commander's `card_id`. */
+                commander?: string | null;
+                /** @description Opaque cursor from `next_cursor`. */
+                cursor?: string | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                deck_id?: string | null;
+                limit?: number;
+                player_id?: string | null;
+                playgroup_id: string;
+                /** @description IANA time zone of `date`, `date_from` and `date_to`. */
+                tz?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Server error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameHistoryPage"];
                 };
             };
             /** @description Unauthorized */

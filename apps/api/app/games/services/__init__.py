@@ -4,7 +4,8 @@ This is the pure game core (S-6.1.1): the reducer, the contract models and canon
 the event log (S-6.3.1): :func:`append_event` and the read functions, :func:`create_game`
 (S-6.2.1), :func:`join_by_code` (S-6.2.2), :func:`rebuild_state` (S-6.3.8),
 which repairs the snapshot from the log, :func:`serve_game_room`, the WebSocket room (S-6.3.2), the
-summary to review (S-6.7.2) and the saved results, :func:`get_game_result` and
+summary to review (S-6.7.2), the history list, :func:`list_history` (S-7.3.1), and the saved
+results, :func:`get_game_result` and
 :func:`list_results` (S-6.7.4).
 """
 
@@ -58,6 +59,15 @@ from app.games.services.guest_access import (
     get_game_actor,
     guest_access_deadline,
     issue_guest_token,
+)
+from app.games.services.history import (
+    HistoryCommander,
+    HistoryDeck,
+    HistoryFilters,
+    HistoryGame,
+    HistoryPlayer,
+    HistorySeat,
+    list_history,
 )
 from app.games.services.join import (
     DisplayNameRequiredError,
@@ -120,6 +130,12 @@ __all__ = [
     "GameState",
     "GameStatus",
     "GameSummary",
+    "HistoryCommander",
+    "HistoryDeck",
+    "HistoryFilters",
+    "HistoryGame",
+    "HistoryPlayer",
+    "HistorySeat",
     "InvalidActorError",
     "InvalidJoinCodeError",
     "Joined",
@@ -160,6 +176,7 @@ __all__ = [
     "initial_state",
     "issue_guest_token",
     "join_by_code",
+    "list_history",
     "list_results",
     "loads_wire",
     "read_events_since",

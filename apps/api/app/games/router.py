@@ -5,18 +5,24 @@
 messages are described in ``app.games.socket_schemas``.
 """
 
+from datetime import date
 from typing import Annotated
 from uuid import UUID
+from zoneinfo import available_timezones
 
-from fastapi import APIRouter, Body, Depends, Request, WebSocket
+from fastapi import APIRouter, Body, Depends, Query, Request, WebSocket
+from pydantic import AfterValidator
 
-from app.core.auth import optional_bearer_token
+from app.core.auth import CurrentUserDep, optional_bearer_token
 from app.core.db import SessionDep
+from app.core.paging import PageParams
 from app.core.rate_limit import client_ip
 from app.core.websocket import SocketSessionsDep, SocketTimingDep
 from app.games import services
 from app.games.schemas import (
     GameCreate,
+    GameHistoryItem,
+    GameHistoryPage,
     GameJoin,
     GameJoinOut,
     GameOut,
@@ -96,6 +102,65 @@ async def join_game(
         display_name=body.display_name,
     )
     return GameJoinOut.model_validate(joined, from_attributes=True)
+
+
+HISTORY_DEFAULT_LIMIT = 25
+HISTORY_MAX_LIMIT = 100
+_FIRST_DATE, _LAST_DATE = date(1970, 1, 1), date(9998, 12, 31)
+
+
+def _time_zone(name: str) -> str:
+    if name not in available_timezones():
+        raise ValueError("unknown time zone")
+    return name
+
+
+@join_router.get("/history", summary="The playgroup's past games, newest first")
+async def game_history(
+    *,
+    playgroup_id: UUID,
+    user: CurrentUserDep,
+    session: SessionDep,
+    cursor: Annotated[str | None, Query(description="Opaque cursor from `next_cursor`.")] = None,
+    limit: Annotated[int, Query(ge=1, le=HISTORY_MAX_LIMIT)] = HISTORY_DEFAULT_LIMIT,
+    player_id: UUID | None = None,
+    deck_id: UUID | None = None,
+    commander: Annotated[
+        str | None, Query(min_length=1, max_length=64, description="A commander's `card_id`.")
+    ] = None,
+    date_from: Annotated[date | None, Query(ge=_FIRST_DATE, le=_LAST_DATE)] = None,
+    date_to: Annotated[date | None, Query(ge=_FIRST_DATE, le=_LAST_DATE)] = None,
+    tz: Annotated[
+        str,
+        AfterValidator(_time_zone),
+        Query(description="IANA time zone of `date`, `date_from` and `date_to`."),
+    ] = "UTC",
+) -> GameHistoryPage:
+    """Finished games only; abandoned and running games never appear. Active members only.
+
+    The filters are combined, and each of `player_id`, `deck_id` and `commander` matches a game
+    in which any seat satisfies it. `date_from` and `date_to` are both inclusive.
+
+    Errors: 403 `forbidden` (not an active member, or no such playgroup); 422 `invalid_cursor`
+    or `validation_error`.
+    """
+    games, next_cursor = await services.list_history(
+        session,
+        user_id=user.id,
+        playgroup_id=playgroup_id,
+        filters=services.HistoryFilters(
+            player_id=player_id,
+            deck_id=deck_id,
+            commander=commander,
+            date_from=date_from,
+            date_to=date_to,
+        ),
+        time_zone=tz,
+        params=PageParams(cursor=cursor, limit=limit),
+    )
+    return GameHistoryPage(
+        items=[GameHistoryItem.model_validate(game) for game in games], next_cursor=next_cursor
+    )
 
 
 @join_router.get("/{game_id}/summary", summary="The auto-filled results to review")

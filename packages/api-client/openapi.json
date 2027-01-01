@@ -157,6 +157,273 @@
         "title": "GameCreate",
         "type": "object"
       },
+      "GameHistoryCommander": {
+        "description": "A commander as it was played.",
+        "properties": {
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_id",
+          "name"
+        ],
+        "title": "GameHistoryCommander",
+        "type": "object"
+      },
+      "GameHistoryDeck": {
+        "description": "The deck version a seat played.",
+        "properties": {
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "deck_id",
+          "version_id",
+          "name"
+        ],
+        "title": "GameHistoryDeck",
+        "type": "object"
+      },
+      "GameHistoryItem": {
+        "description": "One finished game of the history list.",
+        "properties": {
+          "amended": {
+            "title": "Amended",
+            "type": "boolean"
+          },
+          "commander_damage_threshold": {
+            "title": "Commander Damage Threshold",
+            "type": "integer"
+          },
+          "date": {
+            "description": "The day the game ended, in the `tz` time zone.",
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "integer"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "title": "Ended At",
+            "type": "string"
+          },
+          "game_id": {
+            "format": "uuid",
+            "title": "Game Id",
+            "type": "string"
+          },
+          "no_winner": {
+            "title": "No Winner",
+            "type": "boolean"
+          },
+          "pod_size": {
+            "title": "Pod Size",
+            "type": "integer"
+          },
+          "poison_threshold": {
+            "title": "Poison Threshold",
+            "type": "integer"
+          },
+          "rounds": {
+            "title": "Rounds",
+            "type": "integer"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/GameHistorySeat"
+            },
+            "title": "Seats",
+            "type": "array"
+          },
+          "starting_life": {
+            "title": "Starting Life",
+            "type": "integer"
+          },
+          "win_condition": {
+            "description": "Empty when there is none.",
+            "title": "Win Condition",
+            "type": "string"
+          },
+          "win_condition_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when `no_winner` is true.",
+            "title": "Win Condition Note"
+          }
+        },
+        "required": [
+          "game_id",
+          "ended_at",
+          "date",
+          "duration_seconds",
+          "rounds",
+          "pod_size",
+          "no_winner",
+          "win_condition",
+          "win_condition_note",
+          "starting_life",
+          "commander_damage_threshold",
+          "poison_threshold",
+          "amended",
+          "seats"
+        ],
+        "title": "GameHistoryItem",
+        "type": "object"
+      },
+      "GameHistoryPage": {
+        "description": "One page of the history list, newest first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GameHistoryItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Opaque cursor for the next page, or null on the last page.",
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "GameHistoryPage",
+        "type": "object"
+      },
+      "GameHistoryPlayer": {
+        "description": "Who sat in a seat. ``player_id`` is null for a seat with a name only.",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "is_former_member": {
+            "title": "Is Former Member",
+            "type": "boolean"
+          },
+          "is_guest": {
+            "title": "Is Guest",
+            "type": "boolean"
+          },
+          "player_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Id"
+          }
+        },
+        "required": [
+          "player_id",
+          "display_name",
+          "is_guest",
+          "is_former_member"
+        ],
+        "title": "GameHistoryPlayer",
+        "type": "object"
+      },
+      "GameHistorySeat": {
+        "description": "One seat of a past game.",
+        "properties": {
+          "commanders": {
+            "items": {
+              "$ref": "#/components/schemas/GameHistoryCommander"
+            },
+            "title": "Commanders",
+            "type": "array"
+          },
+          "deck": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GameHistoryDeck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "placement": {
+            "description": "Competition ranking (1, 2, 3, 3).",
+            "title": "Placement",
+            "type": "integer"
+          },
+          "player": {
+            "$ref": "#/components/schemas/GameHistoryPlayer"
+          },
+          "result": {
+            "enum": [
+              "win",
+              "loss",
+              "draw"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "seat": {
+            "title": "Seat",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seat",
+          "player",
+          "deck",
+          "commanders",
+          "placement",
+          "result"
+        ],
+        "title": "GameHistorySeat",
+        "type": "object"
+      },
       "GameJoin": {
         "additionalProperties": false,
         "description": "Join a game with its short code.",
@@ -2875,6 +3142,265 @@
         "summary": "Register with an invite link",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/games/history": {
+      "get": {
+        "description": "Finished games only; abandoned and running games never appear. Active members only.\n\nThe filters are combined, and each of `player_id`, `deck_id` and `commander` matches a game\nin which any seat satisfies it. `date_from` and `date_to` are both inclusive.\n\nErrors: 403 `forbidden` (not an active member, or no such playgroup); 422 `invalid_cursor`\nor `validation_error`.",
+        "operationId": "games_game_history",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "playgroup_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Playgroup Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Opaque cursor from `next_cursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Opaque cursor from `next_cursor`.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "player_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Player Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "deck_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deck Id"
+            }
+          },
+          {
+            "description": "A commander's `card_id`.",
+            "in": "query",
+            "name": "commander",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A commander's `card_id`.",
+              "title": "Commander"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "description": "IANA time zone of `date`, `date_from` and `date_to`.",
+            "in": "query",
+            "name": "tz",
+            "required": false,
+            "schema": {
+              "default": "UTC",
+              "description": "IANA time zone of `date`, `date_from` and `date_to`.",
+              "title": "Tz",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameHistoryPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "The playgroup's past games, newest first",
+        "tags": [
+          "games"
         ]
       }
     },

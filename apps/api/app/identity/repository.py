@@ -246,3 +246,13 @@ async def search_playgroup_players(
         )
     result = await session.execute(stmt.order_by(group, name_key, Player.id).limit(limit))
     return list(result.scalars())
+
+
+async def get_players_or_of_user(
+    session: AsyncSession, player_ids: Collection[UUID], user_id: UUID
+) -> list[Player]:
+    """The players with these ids plus the user's own player, in one query."""
+    result = await session.execute(
+        select(Player).where(or_(Player.id.in_(set(player_ids)), Player.user_id == user_id))
+    )
+    return list(result.scalars())

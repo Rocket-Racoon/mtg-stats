@@ -208,6 +208,18 @@ async def get_players(
     return {p.id: _to_info(p) for p in await repository.get_players(session, player_ids)}
 
 
+async def get_players_and_own(
+    session: AsyncSession, player_ids: Collection[UUID], user_id: UUID
+) -> tuple[UUID | None, dict[UUID, PlayerInfo]]:
+    """The user's player id (None without one) and the players by id, in one query.
+
+    The mapping holds every found id of ``player_ids`` and also the user's own player.
+    """
+    players = await repository.get_players_or_of_user(session, player_ids, user_id)
+    own = next((p.id for p in players if p.user_id == user_id), None)
+    return own, {p.id: _to_info(p) for p in players}
+
+
 async def get_player_for_user(session: AsyncSession, user_id: UUID) -> PlayerInfo | None:
     """Return the player that belongs to this user, or None."""
     player = await repository.get_player_for_user(session, user_id)

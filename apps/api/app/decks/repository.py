@@ -68,3 +68,19 @@ async def set_versions_used(session: AsyncSession, version_ids: Collection[UUID]
     await session.execute(
         update(DeckVersion).where(DeckVersion.id.in_(version_ids)).values(used_in_game=True)
     )
+
+
+async def deck_ids_of_versions(
+    session: AsyncSession, version_ids: Collection[UUID]
+) -> dict[UUID, UUID]:
+    """The deck id of each of these versions, by version id; unknown ids are absent."""
+    result = await session.execute(
+        select(DeckVersion.id, DeckVersion.deck_id).where(DeckVersion.id.in_(set(version_ids)))
+    )
+    return {row.id: row.deck_id for row in result.all()}
+
+
+async def deck_names(session: AsyncSession, deck_ids: Collection[UUID]) -> dict[UUID, str]:
+    """The name of each of these decks, by deck id; unknown ids are absent."""
+    result = await session.execute(select(Deck.id, Deck.name).where(Deck.id.in_(set(deck_ids))))
+    return {row.id: row.name for row in result.all()}

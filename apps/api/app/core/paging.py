@@ -104,6 +104,8 @@ class SortKey:
 
     column: InstrumentedAttribute[Any]
     descending: bool = False
+    null_excluded: bool = False
+    """The column is nullable, but the endpoint's ``Select`` filters every NULL out."""
 
     @property
     def attr(self) -> str:
@@ -130,7 +132,8 @@ class Sort:
             raise ValueError("a Sort needs at least two keys and must end with the id column")
         budget = len(self.ident) + 8  # the sort id string, brackets and commas
         for key in self.keys:
-            if getattr(key.column.expression, "nullable", None) is not False:
+            nullable = getattr(key.column.expression, "nullable", None)
+            if nullable is not False and not key.null_excluded:
                 # NULLs have no total order under keyset comparison (NULL < x is never true).
                 raise ValueError(f"sort key {key.attr!r} must be a non-nullable column")
             budget += _check_key_type(key)

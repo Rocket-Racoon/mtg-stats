@@ -40,6 +40,7 @@ Added here as they happen.
 | R17 | 2027-01-01 | The game socket is `/ws/games/{id}`, outside `/api/v1` (S-6.3.2 versus S-1.4.1). | The story, plan and architecture all name `/ws`. The route test exempts websocket routes under `/ws/`. |
 | R18 | 2027-01-01 | A playgroup member without a seat cannot connect to a game socket yet. | Spectating and its 20-person cap belong to S-6.8.1. |
 | R19 | 2027-01-01 | Undo (S-6.6.1): events before `game_started` cannot be reverted; a voided event can be reverted again (redo); a revert is accepted in any phase for now. | A revert must never un-start a game or change frozen settings. |
+| R20 | 2027-01-01 | The socket messages `submit` and `event` nest the game event under an `event` key. | The flat shape in architecture §6 cannot work: the event and the message both have a `type` field. |
 
 ## Progress
 

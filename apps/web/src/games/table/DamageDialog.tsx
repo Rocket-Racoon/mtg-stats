@@ -2,7 +2,6 @@ import type { GameState } from '@mtg-stats/game-core';
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import {
-  DRAIN_AVAILABLE,
   KIND_LABEL,
   MAX_AMOUNT,
   sourceKey,
@@ -105,11 +104,9 @@ export function DamageDialog({
                 type="radio"
                 name="damage-kind"
                 checked={kind === k}
-                disabled={k === 'drain' && !DRAIN_AVAILABLE}
                 onChange={() => setKind(k)}
               />
               {KIND_LABEL[k]}
-              {k === 'drain' && !DRAIN_AVAILABLE && ' (not available yet)'}
             </label>
           ))}
         </fieldset>

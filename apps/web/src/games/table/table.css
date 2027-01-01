@@ -1,0 +1,184 @@
+/* The virtual table (S-6.4.1). Below 768px the seats are a plain list and the page scrolls. */
+.shell.shell-table {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  grid-template-areas: 'main' 'footer';
+}
+
+.table-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.table-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+}
+
+.table-bar h2,
+.table-bar p {
+  margin: 0;
+}
+
+.table-seats {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seat-panel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.25rem 0.5rem;
+  border: 2px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--muted-bg);
+  text-align: center;
+  font-size: 0.875rem;
+}
+
+.seat-panel[data-active='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+/* Dimmed through the surface and muted text, so the text keeps its contrast. */
+.seat-panel[data-eliminated='true'] {
+  border-style: dashed;
+  background: var(--bg);
+  color: var(--muted-fg);
+}
+
+.seat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.seat-name {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.seat-badge {
+  padding: 0 0.375rem;
+  border-radius: 0.25rem;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.seat-life {
+  font-size: 3.5rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.life-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.life-button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  font-size: 1.5rem;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.life-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.25rem 0 0.5rem;
+  border: 2px solid var(--accent);
+  border-radius: 1rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.life-badge button {
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+}
+
+.seat-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  vertical-align: middle;
+}
+
+.seat-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 768px and up: the table fills the window and the page never scrolls. */
+@media (width >= 768px) {
+  .shell.shell-table {
+    height: 100dvh;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .shell-table .shell-main {
+    min-height: 0;
+    padding: 0.5rem;
+  }
+
+  .table-page {
+    height: 100%;
+  }
+
+  .table-seats {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-rows: repeat(6, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .table-seats > li {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* A very crowded panel scrolls inside itself rather than covering its neighbour. */
+  .seat-panel {
+    overflow: auto;
+  }
+}

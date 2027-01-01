@@ -4,6 +4,7 @@ import { AboutPage } from './pages/About';
 import { RouteErrorFallback } from './errors/RouteErrorFallback';
 import { RootLayout } from './RootLayout';
 import { PublicLayout } from './PublicLayout';
+import { TableLayout } from './TableLayout';
 import { HomePage } from './pages/Home';
 import { NotFoundPage } from './pages/NotFound';
 import { PlaceholderPage } from './pages/Placeholder';
@@ -11,6 +12,7 @@ import { InvitePage } from './pages/auth/InvitePage';
 import { SignInPage } from './pages/auth/SignInPage';
 import { AccountPage } from './pages/AccountPage';
 import { GameLobbyPage } from './pages/GameLobbyPage';
+import { GameTablePage } from './pages/GameTablePage';
 import { JoinWithInvitePage } from './pages/JoinWithInvitePage';
 import { PlaygroupHomePage } from './pages/PlaygroupHomePage';
 import { PlaygroupsPage } from './pages/PlaygroupsPage';
@@ -37,6 +39,21 @@ export const routes: RouteObject[] = [
           { path: '/invite/*', element: <InvitePage /> },
           { path: '/reset/*', element: <SharedLinkPage kind="reset" title="Reset password" /> },
           { path: '/join/*', element: <SharedLinkPage kind="join" title="Join" /> },
+        ],
+      },
+      // The live table (S-6.4.1) has its own full-window shell, behind the same guard.
+      {
+        element: <TableLayout />,
+        children: [
+          {
+            element: <RequireSession />,
+            children: [
+              {
+                path: '/playgroups/:playgroupId/games/:gameId/table',
+                element: <GameTablePage />,
+              },
+            ],
+          },
         ],
       },
       {

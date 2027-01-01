@@ -8,3 +8,5 @@ export { apply, reduce, replay } from './reducer';
 export type { ReplayResult } from './reducer';
 export { hasLoneSurrogate } from './unicode';
 export * from './sync-engine';
+export * from './delta-batcher';
+export * from './permissions';

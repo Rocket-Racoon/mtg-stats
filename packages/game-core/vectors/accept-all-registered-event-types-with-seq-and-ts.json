@@ -383,7 +383,7 @@
     {
       "event_id": "00000000-0000-4000-8000-000000000023",
       "type": "drain",
-      "payload": {},
+      "payload": { "source_seat": 1, "target_seat": 2, "amount": 1 },
       "actor": {
         "kind": "player",
         "player_id": "018f0000-0000-7000-8000-0000000000a1"
@@ -571,7 +571,7 @@
               "name": "Atraxa, Praetors’ Voice"
             }
           ],
-          "life": 21,
+          "life": 22,
           "poison": 0,
           "energy": 0,
           "experience": 2,
@@ -597,7 +597,7 @@
               "name": "Thrasios, Triton Hero"
             }
           ],
-          "life": 36,
+          "life": 35,
           "poison": 3,
           "energy": 0,
           "experience": 0,

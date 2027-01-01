@@ -504,12 +504,12 @@ ROWS: dict[str, tuple[str, list[dict[str, Any]], str]] = {
     "monarch_set": ("seat_eliminated", [{"seat": 2}], "seat_eliminated"),
     "initiative_set": ("seat_eliminated", [{"seat": 2}], "seat_eliminated"),
     "drain": (
-        "pending",
+        "seat_eliminated",
         [
             {"source_seat": 2, "target_seat": 3, "amount": 1},
             {"source_seat": 3, "target_seat": 2, "amount": 1},
         ],
-        "ok",
+        "seat_eliminated",
     ),
     # S-6.1.7 (4.8): an eliminated SOURCE is seat_eliminated, before the amount rule (the second
     # payload has a bad amount as well). An eliminated OPPONENT is skipped, see the test below.

@@ -1,6 +1,7 @@
 import { CanonicalJsonError, canonicalJson } from './canonical-json';
 import { commanderDamage } from './commander-damage';
 import { commanderCast, counterChanged, poisonChanged } from './counters';
+import { drain } from './drain';
 import type { Handler } from './handler-utils';
 import { gameEndRequested } from './end-request';
 import { gameEnded } from './game-ended';
@@ -61,6 +62,7 @@ const HANDLERS: Readonly<Record<EventType, Handler>> = {
   commander_cast: commanderCast,
   monarch_set: monarchSet,
   initiative_set: initiativeSet,
+  drain,
   group_drain: groupDrain,
   game_end_requested: gameEndRequested,
   game_ended: gameEnded,

@@ -43,6 +43,9 @@ export const S_6_1_5_TYPES = [
 /** The event type whose handler S-6.1.7 specifies (CONTRACT.md 4.8). */
 export const S_6_1_7_TYPES = ['group_drain'] as const satisfies readonly EventType[];
 
+/** The event type whose handler S-6.4.4 specifies (CONTRACT.md 4.11). */
+export const S_6_4_4_TYPES = ['drain'] as const satisfies readonly EventType[];
+
 /** The types whose handlers are still no-ops. Shrinks as later stories land. */
 export const NO_OP_TYPES: readonly EventType[] = EVENT_TYPES.filter(
   (t) =>
@@ -51,6 +54,7 @@ export const NO_OP_TYPES: readonly EventType[] = EVENT_TYPES.filter(
     !(S_6_1_4_TYPES as readonly string[]).includes(t) &&
     !(S_6_1_5_TYPES as readonly string[]).includes(t) &&
     !(S_6_1_7_TYPES as readonly string[]).includes(t) &&
+    !(S_6_4_4_TYPES as readonly string[]).includes(t) &&
     t !== 'event_reverted' && // S-6.6.1
     t !== 'game_end_requested' && // S-6.7.1
     t !== 'game_ended', // S-6.7.3

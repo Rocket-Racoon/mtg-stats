@@ -65,6 +65,83 @@ async def test_a_synthetic_rule_set_holds_lists_constraints_and_combo_policies(
     assert {p.bracket for p in loaded.combo_policies if p.intent_dependent} == {1, 2}
 
 
+async def test_the_metadata_is_reloaded_as_stored(db_session: AppSession) -> None:
+    rule_set_id = (
+        await brackets.create_rule_set(
+            db_session,
+            version_label="2026-02",
+            effective_date=date(2026, 2, 9),
+            retrieved_on=date(2026, 2, 10),
+            assumed_bracket=4,
+            source_url="https://example.com/b",
+            notes="n",
+        )
+    ).id
+    db_session.expire_all()
+    loaded = await brackets.get_rule_set(db_session, rule_set_id)
+    assert loaded is not None
+    assert loaded.version_label == "2026-02"
+    assert loaded.effective_date == date(2026, 2, 9)
+    assert loaded.retrieved_on == date(2026, 2, 10)
+    assert loaded.source_url == "https://example.com/b"
+    assert (loaded.status, loaded.published_at) == ("draft", None)
+    assert (loaded.notes, loaded.assumed_bracket) == ("n", 4)
+
+
+async def test_card_lists_constraints_and_combo_policies_are_reloaded_as_stored(
+    db_session: AppSession,
+) -> None:
+    rule_set_id = (await create(db_session, RuleSetFactory, assumed_bracket=3)).id
+    cards = await create_batch(db_session, CardFactory, len(RuleCategory))
+    listed = {(c.value, card.oracle_id) for c, card in zip(RuleCategory, cards, strict=True)}
+    for category, oracle_id in listed:
+        await brackets.add_category_cards(db_session, rule_set_id, category, [oracle_id])
+    # The second write of the same bracket and category flips ``allowed``.
+    await brackets.set_constraint(
+        db_session, rule_set_id, bracket=2, category="extra_turn", allowed=True, max_count=1
+    )
+    await brackets.set_constraint(
+        db_session,
+        rule_set_id,
+        bracket=2,
+        category="extra_turn",
+        allowed=False,
+        max_count=0,
+        enforcement="advisory",
+    )
+    await brackets.set_constraint(
+        db_session, rule_set_id, bracket=5, category="game_changer", allowed=True
+    )
+    await brackets.set_combo_policy(
+        db_session,
+        rule_set_id,
+        bracket=3,
+        combo_card_count=2,
+        combo_result_tags=["win", "infinite_mana"],
+        intent_dependent=True,
+        description="Late-game two-card combos.",
+    )
+
+    db_session.expire_all()
+    loaded = await brackets.get_rule_set(db_session, rule_set_id)
+
+    assert loaded is not None
+    assert loaded.assumed_bracket == 3
+    assert {(c.category, c.oracle_id) for c in loaded.category_cards} == listed
+    assert {
+        (c.bracket, c.category, c.allowed, c.max_count, c.enforcement) for c in loaded.constraints
+    } == {
+        (2, "extra_turn", False, 0, "advisory"),
+        (5, "game_changer", True, None, "hard"),
+    }
+    assert len(loaded.constraints) == 2
+    [policy] = loaded.combo_policies
+    assert (policy.bracket, policy.combo_card_count) == (3, 2)
+    assert policy.combo_result_tags == ["infinite_mana", "win"]
+    assert policy.intent_dependent is True
+    assert policy.description == "Late-game two-card combos."
+
+
 async def test_draft_edits_work_end_to_end(db_session: AppSession) -> None:
     rule_set = await create(db_session, RuleSetFactory)
     cards = await create_batch(db_session, CardFactory, 3)

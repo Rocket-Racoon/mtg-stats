@@ -164,10 +164,10 @@ class BracketConstraint(IdMixin, Base):
 class BracketComboPolicy(IdMixin, Base):
     """The per-bracket policy: which combos count, and whether intent decides the bracket.
 
-    A combo counts when it has at most ``combo_card_count`` cards (a commander counts as a card)
-    and at least one of its results is in ``combo_result_tags``. An empty tag list means no combo
-    counts. ``intent_dependent`` marks a bracket whose range needs the deck's declared intent;
-    ``description`` is the bracket's text for people.
+    Only combos with the policy's number of cards (``combo_card_count``; a commander counts as a
+    card) count, and at least one of their results must be in ``combo_result_tags``. An empty tag
+    list means no combo counts. ``intent_dependent`` marks a bracket whose range needs the deck's
+    declared intent; ``description`` is the bracket's text for people.
     """
 
     __tablename__ = "bracket_combo_policies"

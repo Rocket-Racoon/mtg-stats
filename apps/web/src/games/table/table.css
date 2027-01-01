@@ -200,7 +200,8 @@
 }
 
 button.seat-life {
-  min-width: 3ch;
+  /* As wide as the plain total: 3ch plus the padding and the border. */
+  min-width: calc(3ch + 0.5rem + 2px);
   padding: 0 0.25rem;
   border: 1px dashed var(--border);
   border-radius: 0.25rem;

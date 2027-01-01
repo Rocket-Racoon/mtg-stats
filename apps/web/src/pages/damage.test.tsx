@@ -193,20 +193,22 @@ describe('"Deal damage…" from the seat menu', () => {
     expect(dialog()).toBeInTheDocument();
   });
 
-  it('moves to the first seat left when the picked target is eliminated', async () => {
+  it('closes, sending nothing, when the picked target is eliminated', async () => {
     await open(table());
     openMenuFlow();
-    const target = () => within(dialog()).getByRole('combobox', { name: 'Target' });
-    fireEvent.change(target(), { target: { value: '3' } });
+    fireEvent.change(within(dialog()).getByRole('combobox', { name: 'Target' }), {
+      target: { value: '3' },
+    });
     remote(2, 'player_conceded', { seat: 3 });
-    expect(target()).toHaveValue('2');
-    confirm();
-    expect(submitted()).toEqual([
-      {
-        type: 'commander_damage',
-        payload: { source_seat: 1, commander: 0, target_seat: 2, amount: 1 },
-      },
-    ]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(submitted()).toEqual([]);
+  });
+
+  it('follows the seats left while no target was picked', async () => {
+    await open(table());
+    openMenuFlow();
+    remote(2, 'player_conceded', { seat: 2 });
+    expect(within(dialog()).getByRole('combobox', { name: 'Target' })).toHaveValue('3');
   });
 
   it('closes when the chosen target is eliminated meanwhile', async () => {

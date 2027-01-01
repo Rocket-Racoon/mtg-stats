@@ -51,6 +51,38 @@ if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+@pytest.fixture(autouse=True)
+def _block_outgoing_http(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail any real HTTP request that leaves this machine (S-3.1.8).
+
+    Only httpx's network transports are patched; ``MockTransport`` and ``ASGITransport`` are
+    untouched. Child processes are not covered.
+    """
+
+    def check(request: httpx.Request) -> None:
+        if request.url.host not in LOOPBACK_HOSTS:
+            raise RuntimeError(f"tests must not make outgoing HTTP requests: {request.url.host}")
+
+    real_async = httpx.AsyncHTTPTransport.handle_async_request
+    real_sync = httpx.HTTPTransport.handle_request
+
+    async def handle_async(
+        self: httpx.AsyncHTTPTransport, request: httpx.Request
+    ) -> httpx.Response:
+        check(request)
+        return await real_async(self, request)
+
+    def handle(self: httpx.HTTPTransport, request: httpx.Request) -> httpx.Response:
+        check(request)
+        return real_sync(self, request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle_async)
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", handle)
+
+
 @pytest.fixture
 async def db_engine() -> AsyncIterator[AsyncEngine]:
     """Engine for ``mtg_stats_test`` (no pooling, so no connection outlives its event loop).

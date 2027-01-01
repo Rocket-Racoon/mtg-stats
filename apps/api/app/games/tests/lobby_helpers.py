@@ -37,6 +37,7 @@ S_6_1_5_TYPES: tuple[str, ...] = (
     "monarch_set",
     "initiative_set",
 )
+S_6_1_7_TYPES: tuple[str, ...] = ("group_drain",)
 NO_OP_TYPES: tuple[str, ...] = tuple(
     t
     for t in EVENT_TYPES
@@ -44,6 +45,7 @@ NO_OP_TYPES: tuple[str, ...] = tuple(
     and t not in S_6_1_3_TYPES
     and t not in S_6_1_4_TYPES
     and t not in S_6_1_5_TYPES
+    and t not in S_6_1_7_TYPES
     and t != "event_reverted"  # S-6.6.1
 )
 

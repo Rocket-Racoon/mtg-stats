@@ -1,6 +1,6 @@
 """The lobby, seat and turn handlers (S-6.1.6, CONTRACT.md 4.4), the life ones (S-6.1.3, 4.5),
 commander damage (S-6.1.4, 4.6) and poison, counters, commander cast, monarch and initiative
-(S-6.1.5, 4.7).
+(S-6.1.5, 4.7) and group drain (S-6.1.7, 4.8).
 
 Pure: no clock, randomness or I/O. A handler runs after steps 1 to 7 of section 6.2 and returns
 the first failure in this order (4.4.1, 4.5.1): payload shape, phase, seat references, then its own
@@ -566,6 +566,61 @@ def _initiative_set(state: GameState, event: EventEnvelope, seq: int) -> GameSta
     return _holder_set(state, event, seq, "initiative")
 
 
+def _group_drain(state: GameState, event: EventEnvelope, seq: int) -> GameState | ReducerError:
+    """Section 4.8: every opponent still in the game loses ``amount``; the source may gain it all.
+
+    Check order: payload shape (``gain`` is a required boolean), phase, ``unknown_seat``,
+    ``seat_eliminated`` (the source), ``amount`` (1 to 999), then the numbers in the state (the life
+    of every drained seat, and the source's when ``gain``). All of it runs before anything is
+    built. Every drained seat that reaches 0 or less goes to the elimination routine in one call.
+    """
+    payload = event.payload
+    source: Any = payload.get("source_seat")
+    amount: Any = payload.get("amount")
+    gain: Any = payload.get("gain")
+    if not (_is_seat_id(source) and _is_int(amount) and isinstance(gain, bool)):
+        return _reject("invalid_payload")
+    if not _is_running(state):
+        return _reject("invalid_phase")
+    if source not in _seat_ids(state):
+        return _reject("unknown_seat")
+    if _eliminated(source, state):
+        return _reject("seat_eliminated")
+    if not 1 <= amount <= MAX_LIFE_DELTA:
+        return _reject("invalid_amount")
+    drained = sorted(
+        (s for s in state.seats if s.seat != source and s.eliminated_at_seq is None),
+        key=lambda s: s.seat,
+    )
+    for opponent in drained:
+        life: Any = opponent.life
+        if not _is_int(life) or life - amount < -MAX_SAFE_INTEGER:
+            return _reject("invalid_amount")
+    total = amount * len(drained)
+    source_life: Any = _seat_of(state, source).life
+    if gain and (not _is_int(source_life) or source_life + total > MAX_SAFE_INTEGER):
+        return _reject("invalid_amount")
+    drained_ids = {s.seat for s in drained}
+    seats = [
+        seat.model_copy(update={"life": seat.life - amount})
+        if seat.seat in drained_ids
+        else seat.model_copy(update={"life": seat.life + total})
+        if gain and seat.seat == source
+        else seat
+        for seat in state.seats
+    ]
+    changed = state.model_copy(update={"seats": seats})
+    # Only the reason ``life`` can fire here (4.8): the event changes life and nothing else.
+    out = [
+        Elimination(seat.seat, "life", source, None)
+        for seat in sorted(seats, key=lambda s: s.seat)
+        if seat.seat in drained_ids and seat.life <= 0
+    ]
+    if out:
+        changed = eliminate(changed, seq, out)
+    return changed.model_copy(update={"last_seq": seq})
+
+
 def _event_reverted(state: GameState, event: EventEnvelope, seq: int) -> ReducerError:
     """A revert has no effect without the log, so ``apply`` alone always rejects it (6.5).
 
@@ -595,5 +650,6 @@ HANDLERS: Final[Mapping[str, Handler]] = {
     "commander_cast": _commander_cast,
     "monarch_set": _monarch_set,
     "initiative_set": _initiative_set,
+    "group_drain": _group_drain,
 }
-"""The eighteen handlers of sections 4.4 to 4.7, by event type."""
+"""The nineteen handlers of sections 4.4 to 4.8, by event type."""

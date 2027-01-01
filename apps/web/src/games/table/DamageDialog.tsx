@@ -46,7 +46,9 @@ export function DamageDialog({
   const targets = damageTargets(state, request.source);
   const [kind, setKind] = useState<DamageKind>(request.kinds[0]!);
   const [commander, setCommander] = useState(request.commander);
-  const [target, setTarget] = useState(request.target ?? targets[0]?.seat ?? 0);
+  const [picked, setTarget] = useState(request.target);
+  // The picked seat may have been eliminated since: then the first one left is the target.
+  const target = targets.some((s) => s.seat === picked) ? picked! : (targets[0]?.seat ?? 0);
   /** Null until the player changes it: then it follows the source's last amount. */
   const [typed, setTyped] = useState<string | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -55,7 +57,7 @@ export function DamageDialog({
   const text = typed ?? String(last ?? 1);
   const amount = Number(text);
   const valid = Number.isInteger(amount) && amount >= 1 && amount <= MAX_AMOUNT;
-  const ready = valid && targets.some((s) => s.seat === target);
+  const ready = valid && targets.length > 0;
   if (!source) return null;
 
   const confirm = () => {

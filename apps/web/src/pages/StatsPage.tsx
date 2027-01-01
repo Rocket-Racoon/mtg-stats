@@ -1,5 +1,5 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 import { usePlaygroups } from '@mtg-stats/api-client';
 import { errorMessage } from '../errors/message';
 import { useActivePlaygroup } from '../playgroups/useActivePlaygroup';
@@ -9,6 +9,7 @@ import { StatsFilters } from '../stats/StatsFilters';
 import { GROUPS, PLAYGROUP_PARAMS, queryFrom, viewFrom } from '../stats/view';
 import { WinRateTable } from '../stats/WinRateTable';
 import { browserTimeZone } from '../ui/dates';
+import { useUpdateParams } from '../ui/useUpdateParams';
 
 /** Arrow, Home and End keys move between tabs and select them. */
 function tabTarget(key: string, index: number): number | null {
@@ -26,7 +27,7 @@ export function StatsPage() {
   // The picker offers every playgroup, not only the first page.
   useFetchAllPages(usePlaygroups());
   useClearParamsOnSwitch(active?.id, PLAYGROUP_PARAMS);
-  const [params, setParams] = useSearchParams();
+  const [params, change] = useUpdateParams();
   const [tz] = useState(browserTimeZone);
   const view = viewFrom(params);
   const playgroupId = view.playgroupId ?? active?.id;
@@ -35,14 +36,6 @@ export function StatsPage() {
     document.title = 'Stats · MTG Stats';
   }, []);
 
-  const change = (changes: Record<string, string>) => {
-    const next = new URLSearchParams(params);
-    for (const [name, value] of Object.entries(changes)) {
-      if (value) next.set(name, value);
-      else next.delete(name);
-    }
-    setParams(next, { replace: true });
-  };
   const select = (group: string) => {
     change({ by: group === 'player' ? '' : group });
   };

@@ -158,6 +158,59 @@ describe('stats page', () => {
     });
   });
 
+  it.each([
+    ['a tab', () => screen.getByRole('tab', { name: 'Deck' }), { by: 'deck' }],
+    ['a header', () => screen.getByRole('button', { name: 'Name' }), { sort: 'name' }],
+  ])('keeps a cleared date cleared when %s is tapped right after', async (_, target, added) => {
+    const { router } = setup(undefined, '/stats?range=custom&from=2026-03-05');
+    await loaded();
+    const from = screen.getByLabelText('From');
+    fireEvent.change(from, { target: { value: '' } });
+    const tapped = target();
+    // One act: no render between the blur and the click, as with a touch.
+    act(() => {
+      fireEvent.blur(from);
+      fireEvent.click(tapped);
+    });
+    await waitFor(() => {
+      expect(search(router)).toEqual({ range: 'custom', ...added });
+    });
+  });
+
+  it('sorts by draws over every page', async () => {
+    setup((call) => {
+      if (call.path !== PATH) return undefined;
+      return call.query.get('cursor') === 'next'
+        ? page([row('Bruno', { draws: 4 })])
+        : page([row('Ana')], 'next');
+    });
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Draws' }));
+    await waitFor(() => {
+      expect(names()).toEqual(['Bruno', 'Ana']);
+    });
+  });
+
+  it('keeps the rows when a later page fails, and retries it without losing focus', async () => {
+    let fail = true;
+    setup((call) =>
+      call.query.get('cursor') === 'next' && fail
+        ? failure(403, 'forbidden', 'Not a member.')
+        : paged(call),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    const alert = await screen.findByText(/Not a member\./);
+    expect(names()).toEqual(['Ana']);
+    fail = false;
+    const retry = within(alert).getByRole('button', { name: 'Retry' });
+    retry.focus();
+    fireEvent.click(retry);
+    await screen.findByRole('rowheader', { name: 'Bruno' });
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body);
+    });
+  });
+
   it('never sends values the API would reject', async () => {
     const { calls } = setup(
       undefined,

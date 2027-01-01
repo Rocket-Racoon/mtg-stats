@@ -60,11 +60,20 @@ export function WinRateTable({
     }
   }, [allLoaded]);
 
+  // "Retry" goes away once it works: a keyboard user on it is moved to the results.
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const retried = useRef(false);
+  useEffect(() => {
+    if (!retried.current || !rates.isSuccess || isFetching) return;
+    retried.current = false;
+    if (document.activeElement === document.body) resultsRef.current?.focus();
+  }, [rates.isSuccess, isFetching]);
+
   const empty = rates.data !== undefined && rows.length === 0 && !hasNextPage;
   const requestId = errorRequestId(rates.error);
 
   return (
-    <>
+    <div ref={resultsRef} tabIndex={-1}>
       {empty ? (
         <p role="status">
           No games match these filters. Only finished games with saved results are counted.
@@ -115,6 +124,7 @@ export function WinRateTable({
           <button
             type="button"
             onClick={() => {
+              retried.current = true;
               if (rates.isFetchNextPageError) loadMore();
               else void rates.refetch();
             }}
@@ -131,6 +141,6 @@ export function WinRateTable({
       <p ref={endRef} role="status" tabIndex={-1}>
         {allLoaded ? 'All rows loaded.' : ''}
       </p>
-    </>
+    </div>
   );
 }

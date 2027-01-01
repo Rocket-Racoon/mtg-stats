@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
 import { useGameHistory, usePlaygroupPlayers } from '@mtg-stats/api-client';
 import { errorMessage, errorRequestId } from '../../errors/message';
 import { useFetchAllPages } from '../../playgroups/useAllPages';
 import { itemsOf } from '../../playgroups/useActivePlaygroup';
 import { browserTimeZone } from '../../ui/dates';
+import { useUpdateParams } from '../../ui/useUpdateParams';
 import { FILTER_NAMES, filtersFrom, type FilterName } from './filters';
 import { HistoryFilters } from './HistoryFilters';
 import { HistoryItem } from './HistoryItem';
@@ -27,7 +27,7 @@ function EndMarker({ onReach }: { onReach: () => void }) {
 
 /** The playgroup's past games (S-7.3.2), with the filters kept in the URL. */
 export function GameHistory({ playgroupId }: { playgroupId: string }) {
-  const [params, setParams] = useSearchParams();
+  const [params, update] = useUpdateParams();
   const [tz] = useState(browserTimeZone);
   // Closed by default; a link that carries filters shows them.
   const [showFilters, setShowFilters] = useState(() =>
@@ -44,15 +44,10 @@ export function GameHistory({ playgroupId }: { playgroupId: string }) {
   const { hasNextPage, isFetching, isError, fetchNextPage } = history;
 
   const setFilter = (name: FilterName, value: string) => {
-    const next = new URLSearchParams(params);
-    if (value) next.set(name, value);
-    else next.delete(name);
-    setParams(next, { replace: true });
+    update({ [name]: value });
   };
   const clear = () => {
-    const next = new URLSearchParams(params);
-    for (const name of FILTER_NAMES) next.delete(name);
-    setParams(next, { replace: true });
+    update(Object.fromEntries(FILTER_NAMES.map((name) => [name, ''])));
   };
   // "Load more" disappears with the last page: a keyboard user on it is moved to the message.
   const buttonRef = useRef<HTMLButtonElement>(null);

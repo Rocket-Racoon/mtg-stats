@@ -55,4 +55,4 @@ Added here as they happen.
 
 ## Progress
 
-Merged in this run: #561 to #565, #567 to #572 and #574 to #580. On the web you can sign in, use the playgroup home, invite people, add guests, create a game and open the live table. The API accepts and broadcasts events and seats people by join code. In progress: life controls (S-6.4.3, #581), starting a game (S-6.2.6) and the web join page.
+Merged in this run: #561 to #565, #567 to #572 and #574 to #582. On the web you can sign in, use the playgroup home, invite people, add guests, create a game, join it by code (also as a guest), and change life totals on the live table. Still needed to play a game end to end: starting it (S-6.2.6, #583) and the lobby screen with the Start button. Then ending a game, saving results and stats.

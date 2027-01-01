@@ -38,6 +38,7 @@ from app.core.jobs import (
 )
 from app.core.logging import log_context
 from app.identity import services as identity_services
+from app.stats import services as stats_services
 from app.system import services as system_services
 
 logger = logging.getLogger(__name__)
@@ -70,6 +71,7 @@ def retry_delay(job_try: int) -> int:
 
 JOBS: Mapping[str, JobSpec] = {
     "identity.cleanup_refresh_tokens": JobSpec(identity_services.cleanup_refresh_tokens_job),
+    "stats.refresh_game_stats": JobSpec(stats_services.refresh_game_stats_job),
     "system.heartbeat": JobSpec(system_services.heartbeat),
     "system.ping": JobSpec(system_services.ping),
     "system.purge_job_runs": JobSpec(system_services.purge_job_runs_job),

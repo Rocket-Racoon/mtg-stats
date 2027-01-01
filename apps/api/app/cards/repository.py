@@ -37,6 +37,14 @@ def printings_of(oracle_id: UUID) -> Select[Printing]:
     )
 
 
+async def color_identities(
+    session: AsyncSession, oracle_ids: Collection[UUID]
+) -> dict[UUID, tuple[str, ...]]:
+    """``oracle id -> color identity`` for the cards that exist."""
+    stmt = select(Card.oracle_id, Card.color_identity).where(Card.oracle_id.in_(oracle_ids))
+    return {row.oracle_id: tuple(row.color_identity) for row in await session.execute(stmt)}
+
+
 async def cards_by_names(session: AsyncSession, names: Collection[str]) -> list[Card]:
     """Cards whose folded name equals the folded form of any of ``names``.
 

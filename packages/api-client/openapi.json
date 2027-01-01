@@ -824,7 +824,7 @@
         "type": "object"
       },
       "MeResponse": {
-        "description": "The signed-in user. ``is_site_admin`` is for showing or hiding UI only; the server\nre-checks the role on every protected request.",
+        "description": "The signed-in user. ``is_site_admin`` is for showing or hiding UI only; the server\nre-checks the role on every protected request. ``player_id`` is the caller's own player\nrecord (what ``created_by`` refers to on guests).",
         "properties": {
           "display_name": {
             "title": "Display Name",
@@ -839,6 +839,18 @@
             "title": "Is Site Admin",
             "type": "boolean"
           },
+          "player_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Id"
+          },
           "username": {
             "title": "Username",
             "type": "string"
@@ -848,7 +860,8 @@
           "id",
           "username",
           "display_name",
-          "is_site_admin"
+          "is_site_admin",
+          "player_id"
         ],
         "title": "MeResponse",
         "type": "object"

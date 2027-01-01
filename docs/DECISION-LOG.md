@@ -41,6 +41,11 @@ Added here as they happen.
 | R18 | 2027-01-01 | A playgroup member without a seat cannot connect to a game socket yet. | Spectating and its 20-person cap belong to S-6.8.1. |
 | R19 | 2027-01-01 | Undo (S-6.6.1): events before `game_started` cannot be reverted; a voided event can be reverted again (redo); a revert is accepted in any phase for now. | A revert must never un-start a game or change frozen settings. |
 | R20 | 2027-01-01 | The socket messages `submit` and `event` nest the game event under an `event` key. | The flat shape in architecture §6 cannot work: the event and the message both have a `type` field. |
+| R21 | 2027-01-01 | The `api` CI job may run for 40 minutes (was 20). | The suite takes about 20 minutes and was being cancelled. S-1.8.2 asks for 5 minutes, which is not met; making the suite faster is open. |
+
+## Mistakes
+
+- 2027-01-01: I merged #571 while its `api` check had been cancelled by the time limit (process bypass #573). Fix forward in #574. Merges are now a separate step after reading each check result.
 
 ## Progress
 

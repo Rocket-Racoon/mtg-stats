@@ -1,0 +1,37 @@
+# Decision log: autonomous delivery run
+
+Decisions taken by the orchestrator on the owner's instruction of 2026-12-31 ("take all the decisions and write them into a decision log"). Each entry can be reversed; say which one.
+
+Product decisions from the kickoff rounds stay in [`backlog/OPEN-QUESTIONS.md`](backlog/OPEN-QUESTIONS.md). This file records the decisions about how to reach a working app.
+
+## Starting point (2026-12-31)
+
+- Stories: 374 in total, 77 closed, 297 open.
+- Phase 0 is closed. Phase 1 (MVP) has 156 issues, of which 12 are closed.
+- Open pull requests: #534 (draft, S-7.2.8), #559 (S-2.4.5 web), #560 (S-6.1.5).
+
+## Decisions
+
+| # | Decision | Why | What it costs |
+|---|---|---|---|
+| R1 | "A working app" means a playable Phase 1 slice first, not all 297 open stories: sign in, playgroup with invites and guests, create and join a game, live life tracking on the web, save the result, see game history and basic stats. Cards and decks follow. Phases 2 to 5 are not started. | The full backlog is far more than one run can finish. A game that can be played end to end is the first point where the app is useful. | Decks, brackets, mobile game table, collection, leagues and deployment stay open. |
+| R2 | Finish work already in flight (open pull requests and unfinished worktrees) before starting new stories. | It is closest to done and blocks other stories. | New stories start later. |
+| R3 | Web before mobile for the slice in R1. | iPhone users use the web app, so web covers everyone. | Mobile game table comes after the web one. |
+| R4 | Where a story depends on another only for an optional feature (for example game creation depending on playgroup game defaults, S-2.5.6), build it with built-in defaults. Acceptance criteria that cannot be met yet stay unticked and the issue stays open. | Otherwise the whole card UI chain blocks the first game. No criterion is changed or silently dropped. | Some stories are revisited later. |
+| R5 | Quality rules stay as written: one story per pull request, `pnpm verify`, `code-reviewer` review, merge only when `api` and `ts` are green. No hook bypass, no direct push to `main`. | The instruction to take decisions does not remove the guardrails. | Slower than merging unverified work. |
+| R6 | At most three implementing agents at a time, each with private test databases. The full gate runs one at a time. | Six parallel gates overloaded this machine before. | Less parallelism. |
+| R7 | No new dependencies beyond those already approved (plan §8, ADR-0002, OPEN-QUESTIONS). | Keeps the approved stack. | None expected. |
+
+## Deviations and later decisions
+
+Added here as they happen.
+
+| # | Date | Decision or finding | Why |
+|---|---|---|---|
+| R8 | 2026-12-31 | Fix the failing rebuild acceptance test first, in its own PR (#561). | PRs #559 and #560 fail `api` on it: it requires the replayed games to cover every reducer handler. |
+| R9 | 2026-12-31 | Resume the uncommitted work for S-2.3.2, S-4.4.1 and S-5.1.1 instead of starting over. | It already has code and tests (follows R2). |
+| R10 | 2026-12-31 | Build S-4.4.1 and S-5.1.1 before the card sync stories they list as dependencies. | The card tables they need already exist (follows R4). |
+| R11 | 2026-12-31 | No event to clear the monarch or initiative back to "nobody" (raised on S-6.1.5). | The story does not ask for it. A mistake can be undone once S-6.6.1 lands. |
+| R12 | 2026-12-31 | Review findings that do not block a merge are recorded as follow-ups (issue comment or the next related story), not fixed in the same pull request. | Keeps each pull request moving. Nothing blocking is deferred. |
+| R13 | 2026-12-31 | Demoting or removing an admin does not revoke the invites they created (open question on #86). | Keeps today's behaviour. The owner and remaining admins can revoke any invite. |
+| R14 | 2026-12-31 | The invite list does not show who created each invite (open question on #86). | No criterion asks for it and the API does not return it. |

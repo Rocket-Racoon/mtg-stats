@@ -15,6 +15,7 @@ from app.cards.services.bulk_sync import (
     load_cards,
     run_bulk_sync,
 )
+from app.cards.services.follow_ups import mark_follow_ups_enqueued, runs_awaiting_follow_ups
 from app.cards.services.queries import (
     CardInfo,
     PrintingInfo,
@@ -50,7 +51,9 @@ __all__ = [
     "legality_changes_since",
     "list_printings",
     "load_cards",
+    "mark_follow_ups_enqueued",
     "open_bulk_file",
     "run_bulk_sync",
+    "runs_awaiting_follow_ups",
     "stage_file",
 ]

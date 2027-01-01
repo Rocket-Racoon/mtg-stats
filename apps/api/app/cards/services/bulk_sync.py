@@ -16,6 +16,7 @@ from app.cards.services.bulk_download import SessionFactory, fetch_bulk_index, o
 from app.cards.services.bulk_load import stage_file
 from app.cards.services.bulk_reader import BulkReadError
 from app.cards.services.card_mapping import CARD_COLUMNS, card_row
+from app.cards.services.follow_ups import FOLLOW_UPS_PENDING
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 
@@ -109,7 +110,7 @@ async def run_bulk_sync(
             return BulkSyncResult()
         async with factory() as session:
             result = await load_cards(session, oracle.path)
-            await oracle.mark_success(session, result.counts)
+            await oracle.mark_success(session, {**result.counts, FOLLOW_UPS_PENDING: True})
             await repository.set_run_changes(
                 session,
                 oracle.run_id,

@@ -20,8 +20,10 @@ from app.cards.services import (
     game_changer_oracle_ids,
     legality_changes_since,
     run_bulk_sync,
+    runs_awaiting_follow_ups,
 )
 from app.core.db import AppSession
+from app.core.jobs import RetryableJobError
 from app.workflows import scryfall_daily_sync
 
 Factory = async_sessionmaker[AppSession]
@@ -276,30 +278,38 @@ async def test_a_file_without_cards_fails_and_marks_nothing_missing(
     assert (await cards(factory))[uid(1)].missing_since is None
 
 
-@pytest.mark.parametrize("loaded", [True, False])
-async def test_the_workflow_enqueues_the_follow_ups_after_the_sync(
-    monkeypatch: pytest.MonkeyPatch, loaded: bool
+async def test_the_workflow_enqueues_the_follow_ups_and_keeps_them_until_they_are_sent(
+    scryfall: Scryfall, factory: Factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.cards.services import CardMergeResult  # noqa: PLC0415
-
-    result = (
-        BulkSyncResult(UUID(int=5), CardMergeResult({}, (), ())) if loaded else BulkSyncResult()
-    )
     enqueued: list[tuple[str, dict[str, Any]]] = []
-
-    async def fake_sync(**kwargs: Any) -> BulkSyncResult:
-        assert not enqueued
-        return result
+    redis_down = True
 
     async def fake_enqueue(name: str, **kwargs: Any) -> str:
+        if redis_down:
+            raise ConnectionError("redis is down")
         enqueued.append((name, kwargs))
         return name
 
-    monkeypatch.setattr(scryfall_daily_sync, "run_bulk_sync", fake_sync)
+    async def run_sync(*, force: bool) -> BulkSyncResult:
+        return await sync(scryfall, factory, force=force)
+
+    monkeypatch.setattr(scryfall_daily_sync, "run_bulk_sync", run_sync)
     monkeypatch.setattr(scryfall_daily_sync, "enqueue", fake_enqueue)
-    await scryfall_daily_sync.scryfall_daily_sync_job({})
-    expected = [
-        ("decks.revalidate_all", {"sync_run_id": str(UUID(int=5))}),
+    monkeypatch.setattr(scryfall_daily_sync, "get_sessionmaker", lambda: factory)
+    scryfall.publish("oracle_cards", [entry(1)])
+
+    with pytest.raises(RetryableJobError):
+        await scryfall_daily_sync.scryfall_daily_sync_job({})
+    async with factory() as session:
+        (pending,) = await runs_awaiting_follow_ups(session)
+
+    redis_down = False
+    again = await scryfall_daily_sync.scryfall_daily_sync_job({})
+    assert again == {"status": "unchanged"}
+    assert enqueued == [
+        ("decks.revalidate_all", {"sync_run_id": str(pending)}),
         ("brackets.check_game_changers", {}),
     ]
-    assert enqueued == (expected if loaded else [])
+
+    await scryfall_daily_sync.scryfall_daily_sync_job({})
+    assert len(enqueued) == 2

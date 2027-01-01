@@ -1,4 +1,6 @@
 import type { EliminationReason, GameState, Seat } from '@mtg-stats/game-core';
+import type { KeyboardEvent } from 'react';
+import { LifeControls, useLifeBatch } from './LifeControls';
 import {
   REASON_LABEL,
   commanderName,
@@ -35,14 +37,39 @@ export function SeatPanel({
   state,
   seat,
   isMine,
+  canChange,
+  onLifeChange,
 }: {
   state: GameState;
   seat: Seat;
   isMine: boolean;
+  canChange: boolean;
+  onLifeChange: (seat: number, delta: number) => void;
 }) {
   const active = isActiveSeat(state, seat);
   const reason = seat.elimination_reason;
   const damage = damageReceived(state, seat.seat);
+  const batch = useLifeBatch(canChange, (delta) => onLifeChange(seat.seat, delta));
+
+  /** "+" and "−" (Shift for 10) add to the batch; Enter on the seat itself commits it. */
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!canChange || event.ctrlKey || event.metaKey || event.altKey) return;
+    // On some layouts (German, Spanish) Shift and the "+" key report "*".
+    const shiftedPlus =
+      event.shiftKey &&
+      event.key === '*' &&
+      event.code !== 'Digit8' &&
+      event.code !== 'NumpadMultiply';
+    const up = event.key === '+' || event.key === '=' || event.code === 'NumpadAdd' || shiftedPlus;
+    const down = event.key === '-' || event.key === '_' || event.code === 'NumpadSubtract';
+    if (up || down) {
+      event.preventDefault();
+      batch.add((up ? 1 : -1) * (event.shiftKey ? 10 : 1));
+    } else if (event.key === 'Enter' && event.target === event.currentTarget) {
+      event.preventDefault();
+      batch.flush();
+    }
+  };
   return (
     <div
       role="group"
@@ -50,6 +77,9 @@ export function SeatPanel({
       className="seat-panel"
       data-active={active}
       data-eliminated={reason !== null}
+      tabIndex={canChange ? 0 : undefined}
+      aria-keyshortcuts={canChange ? '+ - Enter Escape' : undefined}
+      onKeyDown={onKeyDown}
     >
       <div className="seat-head">
         <span className="seat-name">{seatName(seat)}</span>
@@ -58,7 +88,9 @@ export function SeatPanel({
         {state.monarch === seat.seat && <Icon path={CROWN} label="Monarch" />}
         {state.initiative === seat.seat && <Icon path={DUNGEON} label="Initiative" />}
       </div>
-      <div className="seat-life">{seat.life}</div>
+      <LifeControls name={seatName(seat)} allowed={canChange} batch={batch}>
+        <div className="seat-life">{seat.life}</div>
+      </LifeControls>
       {reason && (
         <div className="seat-out">
           <Icon path={REASON_ICON[reason]} />

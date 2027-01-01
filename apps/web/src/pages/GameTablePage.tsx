@@ -1,9 +1,12 @@
 import type { GameState } from '@mtg-stats/game-core';
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { Link, useParams } from 'react-router';
 import { TableAnnouncer, TableView } from '../games/table/TableView';
 import { seatName } from '../games/table/seat-info';
 import { useLiveGame, type LiveGame } from '../games/useLiveGame';
+import { useToastStore } from '../ui/toasts';
+
+const showRefused = () => useToastStore.getState().push('error', 'A change was not accepted.');
 
 function phaseText(state: GameState): string {
   if (state.phase === 'lobby') return 'In the lobby. The game has not started.';
@@ -27,6 +30,18 @@ function connectionText({ status, closeCode, state }: LiveGame): string {
 
 function Table({ playgroupId, gameId }: { playgroupId: string; gameId: string }) {
   const live = useLiveGame(gameId);
+  const { submit, rejection, dismissRejection } = live;
+  const changeLife = useCallback(
+    (seat: number, delta: number) => {
+      if (!submit({ type: 'life_changed', payload: { seat, delta } }).ok) showRefused();
+    },
+    [submit],
+  );
+  useEffect(() => {
+    if (!rejection) return;
+    showRefused();
+    dismissRejection();
+  }, [rejection, dismissRejection]);
   return (
     <section className="table-page" aria-labelledby="page-title">
       <div className="table-bar">
@@ -35,7 +50,14 @@ function Table({ playgroupId, gameId }: { playgroupId: string; gameId: string })
         <p role="status">{connectionText(live)}</p>
         <Link to={`/playgroups/${playgroupId}/games/${gameId}`}>Back to the lobby</Link>
       </div>
-      {live.state && <TableView state={live.state} mySeat={live.seat} />}
+      {live.state && (
+        <TableView
+          state={live.state}
+          mySeat={live.seat}
+          role={live.status === 'closed' ? null : live.role}
+          onLifeChange={changeLife}
+        />
+      )}
       <TableAnnouncer confirmed={live.confirmed} />
     </section>
   );

@@ -84,6 +84,40 @@
   line-height: 1;
 }
 
+.life-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.life-button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  font-size: 1.5rem;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.life-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.25rem 0 0.5rem;
+  border: 2px solid var(--accent);
+  border-radius: 1rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.life-badge button {
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+}
+
 .seat-icon {
   width: 1.25rem;
   height: 1.25rem;

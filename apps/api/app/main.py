@@ -17,6 +17,7 @@ from app.core.openapi import document_guest_token_scheme, generate_operation_id
 from app.core.redis import close_redis, get_redis
 from app.core.request_id import RequestIDMiddleware
 from app.core.user_agent import api_version
+from app.games.router import join_router as games_join_router
 from app.games.router import router as games_router
 from app.games.router import socket_router as games_socket_router
 from app.identity import services as identity_services
@@ -88,6 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_router.include_router(playgroups_router)
     api_router.include_router(registration_router)
     api_router.include_router(games_router)
+    api_router.include_router(games_join_router)
     app.include_router(api_router)
     app.include_router(games_socket_router)  # the WebSocket lives at /ws, outside /api/v1
     return app

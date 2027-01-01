@@ -35,6 +35,8 @@ AUDITED_OPERATIONS = {"reassign_player", "delete_playgroup_data"}
 GAME_TABLE_FUNCTIONS = {
     "add_game",
     "add_seat",
+    "find_open_by_code",
+    "remove_seat",
     "get_game",
     "lock_game",
     "save_snapshot",

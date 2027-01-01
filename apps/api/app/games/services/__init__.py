@@ -2,8 +2,8 @@
 
 This is the pure game core (S-6.1.1): the reducer, the contract models and canonical JSON, and
 the event log (S-6.3.1): :func:`append_event` and the read functions, :func:`create_game`
-(S-6.2.1), :func:`rebuild_state` (S-6.3.8), which repairs the snapshot from the log, and
-:func:`serve_game_room`, the WebSocket room (S-6.3.2).
+(S-6.2.1), :func:`join_by_code` (S-6.2.2), :func:`rebuild_state` (S-6.3.8),
+which repairs the snapshot from the log, and :func:`serve_game_room`, the WebSocket room (S-6.3.2).
 """
 
 import app.playgroups.services  # noqa: F401  (``games.models`` has a foreign key to ``playgroups``)
@@ -56,6 +56,13 @@ from app.games.services.guest_access import (
     guest_access_deadline,
     issue_guest_token,
 )
+from app.games.services.join import (
+    DisplayNameRequiredError,
+    InvalidJoinCodeError,
+    Joined,
+    SpectateOnlyError,
+    join_by_code,
+)
 from app.games.services.rebuild import (
     EventRejectedError,
     LogGapError,
@@ -77,6 +84,7 @@ __all__ = [
     "ApplyResult",
     "CanonicalJsonError",
     "Commander",
+    "DisplayNameRequiredError",
     "EventEnvelope",
     "EventRejectedError",
     "GameActor",
@@ -86,6 +94,8 @@ __all__ = [
     "GameState",
     "GameStatus",
     "InvalidActorError",
+    "InvalidJoinCodeError",
+    "Joined",
     "LogGapError",
     "RebuildError",
     "Rebuilt",
@@ -97,6 +107,7 @@ __all__ = [
     "Seat",
     "SeatInfo",
     "Settings",
+    "SpectateOnlyError",
     "StoredEvent",
     "WireParseError",
     "append_event",
@@ -112,6 +123,7 @@ __all__ = [
     "guest_access_deadline",
     "initial_state",
     "issue_guest_token",
+    "join_by_code",
     "loads_wire",
     "read_events_since",
     "rebuild_state",

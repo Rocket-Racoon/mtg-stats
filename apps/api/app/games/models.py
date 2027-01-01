@@ -18,6 +18,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     ForeignKey,
     Index,
@@ -110,6 +111,9 @@ class GameSeat(IdMixin, Base):
     game_id: Mapped[UUID] = mapped_column(ForeignKey("games.id"))
     seat: Mapped[int] = mapped_column(SmallInteger)
     player_id: Mapped[UUID | None] = mapped_column(ForeignKey("players.id"), default=None)
+    # A signed-in user who joined by code without being a member of the playgroup (S-6.2.2);
+    # S-6.7.7 offers to invite them after the game.
+    non_member: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
 
 class GameEvent(IdMixin, Base):

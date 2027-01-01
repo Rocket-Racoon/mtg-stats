@@ -119,6 +119,32 @@ async def add_guest(
     return _info(guest, access.playgroup_id)
 
 
+async def add_guest_by_code(
+    session: AsyncSession, playgroup_id: UUID, *, display_name: str, created_by_id: UUID | None
+) -> GuestInfo:
+    """Add a guest who joins a game with its code and has no account (S-6.2.2).
+
+    There is no membership to check: holding the code of an open game is the permission, and
+    ``games`` checks it. ``created_by_id`` is the game's host. Flushes; the caller commits.
+
+    Raises:
+        NotFoundError: there is no playgroup ``playgroup_id``.
+        InvalidDisplayNameError: the name breaks the display-name rules (422).
+        PlayerNameTakenError: a member or guest already has the name (409).
+    """
+    name = identity_services.normalize_display_name(display_name)
+    if await repository.lock_playgroup(session, playgroup_id) is None:
+        raise NotFoundError
+    await _ensure_name_free(session, playgroup_id, name)
+    guest = await identity_services.create_guest_player(
+        session,
+        display_name=name,
+        home_playgroup_id=playgroup_id,
+        created_by_id=created_by_id,
+    )
+    return _info(guest, playgroup_id)
+
+
 async def rename_guest(
     session: AsyncSession, access: MembershipInfo, *, player_id: UUID, display_name: str
 ) -> GuestInfo:

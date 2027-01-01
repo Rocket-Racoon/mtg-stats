@@ -215,3 +215,26 @@ async def memberships_of_players(
         )
     )
     return [(row[0], row[1]) for row in result.all()]
+
+
+async def active_playgroup_ids(session: AsyncSession, player_id: UUID) -> list[UUID]:
+    """The playgroups the player is an active member of."""
+    result = await session.execute(
+        select(Membership.playgroup_id).where(
+            Membership.player_id == player_id, Membership.left_at.is_(None)
+        )
+    )
+    return list(result.scalars())
+
+
+async def memberships_across(
+    session: AsyncSession, playgroup_ids: Collection[UUID], player_ids: Collection[UUID]
+) -> list[tuple[UUID, bool]]:
+    """:func:`memberships_of_players` over several playgroups, in one query."""
+    result = await session.execute(
+        select(Membership.player_id, Membership.left_at.is_(None)).where(
+            Membership.playgroup_id.in_(set(playgroup_ids)),
+            Membership.player_id.in_(set(player_ids)),
+        )
+    )
+    return [(row[0], row[1]) for row in result.all()]

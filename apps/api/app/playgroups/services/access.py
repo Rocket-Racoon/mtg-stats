@@ -118,6 +118,23 @@ async def membership_standing(
     return MembershipStanding(active, frozenset(p for p, _ in rows) - active)
 
 
+async def member_playgroup_ids(session: AsyncSession, player_id: UUID) -> list[UUID]:
+    """The ids of the playgroups the player is an active member of."""
+    return await repository.active_playgroup_ids(session, player_id)
+
+
+async def membership_standing_across(
+    session: AsyncSession, *, playgroup_ids: Collection[UUID], player_ids: Collection[UUID]
+) -> MembershipStanding:
+    """The players' standing over several playgroups together, in one query.
+
+    Active in any of them is active; ``former`` holds those who only have ended memberships.
+    """
+    rows = await repository.memberships_across(session, playgroup_ids, player_ids)
+    active = frozenset(player_id for player_id, is_active in rows if is_active)
+    return MembershipStanding(active, frozenset(p for p, _ in rows) - active)
+
+
 async def require_member(
     playgroup_id: str, user: CurrentUserDep, session: SessionDep
 ) -> MembershipInfo:

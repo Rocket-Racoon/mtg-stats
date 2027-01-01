@@ -115,6 +115,13 @@ async def get_color_identities(
     return await repository.color_identities(session, oracle_ids)
 
 
+async def get_card_names(session: AsyncSession, oracle_ids: Collection[UUID]) -> dict[UUID, str]:
+    """The name of each of these cards, in one query; unknown ids are absent."""
+    if not oracle_ids:
+        return {}
+    return await repository.card_names(session, oracle_ids)
+
+
 async def get_printing(session: AsyncSession, printing_id: UUID) -> PrintingInfo | None:
     """Return the printing with this Scryfall id, or None."""
     printing = await repository.get_printing(session, printing_id)

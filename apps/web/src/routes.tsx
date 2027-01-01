@@ -1,4 +1,4 @@
-import type { RouteObject } from 'react-router';
+import { Link, type RouteObject } from 'react-router';
 import { App } from './App';
 import { AboutPage } from './pages/About';
 import { RouteErrorFallback } from './errors/RouteErrorFallback';
@@ -13,6 +13,7 @@ import { SignInPage } from './pages/auth/SignInPage';
 import { AccountPage } from './pages/AccountPage';
 import { GameLobbyPage } from './pages/GameLobbyPage';
 import { GameTablePage } from './pages/GameTablePage';
+import { JoinGamePage } from './pages/JoinGamePage';
 import { JoinWithInvitePage } from './pages/JoinWithInvitePage';
 import { PlaygroupHomePage } from './pages/PlaygroupHomePage';
 import { PlaygroupsPage } from './pages/PlaygroupsPage';
@@ -30,18 +31,19 @@ export const routes: RouteObject[] = [
     children: [
       // Public shell: no navigation, but the same footer (S-1.6.6). Nothing here is guarded; the
       // paths must match PUBLIC_PATHS (session/session-guard.test.tsx enforces it). Sign-in and the
-      // invite page are real (S-2.1.6); the reset and join pages are placeholders until S-2.1.9 and
-      // S-6.2.3, with the "Open in app" button from S-1.6.7.
+      // invite (S-2.1.6) and join (S-6.2.2, also `/join` itself) pages are real; the reset page is a
+      // placeholder until S-2.1.9, with the "Open in app" button from S-1.6.7.
       {
         element: <PublicLayout />,
         children: [
           { path: SIGN_IN_PATH, element: <SignInPage /> },
           { path: '/invite/*', element: <InvitePage /> },
           { path: '/reset/*', element: <SharedLinkPage kind="reset" title="Reset password" /> },
-          { path: '/join/*', element: <SharedLinkPage kind="join" title="Join" /> },
+          { path: '/join/*', element: <JoinGamePage /> },
         ],
       },
-      // The live table (S-6.4.1) has its own full-window shell, behind the same guard.
+      // The live table (S-6.4.1) has its own full-window shell, behind the same guard. The route
+      // without a playgroup is for joiners by code (S-6.2.2), guests included.
       {
         element: <TableLayout />,
         children: [
@@ -53,6 +55,10 @@ export const routes: RouteObject[] = [
                 element: <GameTablePage />,
               },
             ],
+          },
+          {
+            element: <RequireSession allowGuestSeat />,
+            children: [{ path: '/games/:gameId/table', element: <GameTablePage /> }],
           },
         ],
       },
@@ -75,7 +81,16 @@ export const routes: RouteObject[] = [
               { path: 'playgroups/join', element: <JoinWithInvitePage /> },
               { path: 'playgroups/:playgroupId', element: <PlaygroupHomePage /> },
               { path: 'playgroups/:playgroupId/games/:gameId', element: <GameLobbyPage /> },
-              { path: 'games', element: <PlaceholderPage title="Games" /> },
+              {
+                path: 'games',
+                element: (
+                  <PlaceholderPage title="Games">
+                    <p>
+                      <Link to="/join">Join a game with a code</Link>
+                    </p>
+                  </PlaceholderPage>
+                ),
+              },
               { path: 'decks', element: <PlaceholderPage title="Decks" /> },
               { path: 'stats', element: <PlaceholderPage title="Stats" /> },
               { path: 'collection', element: <PlaceholderPage title="Collection" /> },

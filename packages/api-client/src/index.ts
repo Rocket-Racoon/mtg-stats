@@ -74,5 +74,5 @@ export type {
   PlaygroupPlayerPage,
   PlaygroupRole,
 } from './hooks/playgroups';
-export { gameKeys, useCreateGame, useCreatedGame } from './hooks/games';
-export type { Game, GameSeat, TrustMode } from './hooks/games';
+export { gameKeys, useCreateGame, useCreatedGame, useJoinGame } from './hooks/games';
+export type { Game, GameSeat, JoinedGame, TrustMode } from './hooks/games';

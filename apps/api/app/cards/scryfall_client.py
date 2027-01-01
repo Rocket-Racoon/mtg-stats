@@ -117,7 +117,11 @@ class ScryfallClient:
         """
         _check_host(url, {BULK_HOST})
         request = self._http.build_request(
-            "GET", url, headers={"Accept": BULK_ACCEPT}, timeout=BULK_TIMEOUT
+            "GET",
+            url,
+            # identity: the file is stored as served and compared with the index size
+            headers={"Accept": BULK_ACCEPT, "Accept-Encoding": "identity"},
+            timeout=BULK_TIMEOUT,
         )
         response = await self._with_retries(request, stream=True, limit=False)
         try:

@@ -235,7 +235,9 @@ def test_registry_imports_only_domain_services_and_core() -> None:
     assert "app.system.services" in internal
     for target in internal:
         is_domain_services = re.fullmatch(r"app\.[a-z_]+\.services", target) is not None
-        assert is_domain_services or target.startswith("app.core"), target
+        # architecture §4.2: the registry also registers workflow jobs
+        is_workflow = target == "app.workflows" or target.startswith("app.workflows.")
+        assert is_domain_services or is_workflow or target.startswith("app.core"), target
 
 
 def test_worker_package_has_no_boundary_violations() -> None:
@@ -246,7 +248,8 @@ def test_worker_package_has_no_boundary_violations() -> None:
 def test_registered_jobs_live_in_their_owners_services_package() -> None:
     for name, spec in JOBS.items():
         owner = name.split(".")[0]
-        assert spec.fn.__module__.startswith(f"app.{owner}.services"), name
+        package = "app.workflows." if owner == "workflows" else f"app.{owner}.services"
+        assert spec.fn.__module__.startswith(package), name
 
 
 # --- isolation: tests never flush Redis --------------------------------------------------------

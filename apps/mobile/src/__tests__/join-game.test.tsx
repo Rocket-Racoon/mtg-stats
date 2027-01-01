@@ -1,4 +1,5 @@
 // S-6.2.2 (mobile): join by short code, as a signed-in user or as a guest.
+import { installFakeSocket } from './fake-socket';
 import { failure, json, mountApp, stubApi, tokens, unmountApp, LOGIN } from './app-harness';
 
 jest.mock('expo-secure-store', () =>
@@ -6,6 +7,7 @@ jest.mock('expo-secure-store', () =>
 );
 jest.setTimeout(60000);
 
+beforeEach(installFakeSocket);
 afterEach(async () => {
   await unmountApp();
   jest.restoreAllMocks();
@@ -34,7 +36,7 @@ describe('joining as a guest (signed out)', () => {
     await app.fireEvent.changeText(app.screen.getByLabelText('Display name'), ' Bob ');
     await app.fireEvent.press(app.screen.getByRole('button', { name: 'Join as guest' }));
 
-    expect(await app.screen.findByTestId('join-seated')).toBeTruthy();
+    expect(await app.screen.findByTestId('game-screen')).toBeTruthy();
     expect(api.to(JOIN)[0]!.body).toEqual({ code: 'ABC234', display_name: 'Bob' });
     const stored = app.secureStore.setItemAsync.mock.calls.find(([k]) => k.includes('guest'));
     expect(JSON.parse(stored![1]).ABC234.token).toBe('guest-token');
@@ -78,7 +80,7 @@ describe('joining while signed in', () => {
     expect(app.screen.queryByLabelText('Display name')).toBeNull();
     await app.fireEvent.press(app.screen.getByRole('button', { name: 'Join game' }));
 
-    expect(await app.screen.findByTestId('join-seated')).toBeTruthy();
+    expect(await app.screen.findByTestId('game-screen')).toBeTruthy();
     expect(api.to(JOIN)[0]!.body).toEqual({ code: 'ABC234' });
     expect(api.to(JOIN)[0]!.headers.get('authorization')).toBe('Bearer access-token-1');
   });
